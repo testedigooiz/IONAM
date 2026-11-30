@@ -1,0 +1,79 @@
+#pragma once
+#include <atomic>
+#include <array>
+#include <cstdint>
+
+namespace tone3000 {
+
+constexpr int MAX_SLOTS = 4;
+constexpr int MAX_CHAIN_NODES = 7;
+constexpr int NODE_SLOT_0 = 0;
+constexpr int NODE_SLOT_1 = 1;
+constexpr int NODE_SLOT_2 = 2;
+constexpr int NODE_SLOT_3 = 3;
+constexpr int NODE_DSP_CHORUS = 4;
+constexpr int NODE_DSP_DELAY = 5;
+constexpr int NODE_DSP_REVERB = 6;
+constexpr int KNOBS_PER_SLOT = 5;
+constexpr float SILENCE_DBFS = -96.0f;
+
+enum class SlotModuleType : int32_t { NONE = 0, NAM_AMP = 1, DSP_EFFECT = 2 };
+enum class SlotBypassState : int32_t { ACTIVE = 0, TRUE_BYPASS = 1 };
+
+enum KnobIndex : int32_t {
+    KNOB_PRE_GAIN = 0,
+    KNOB_BASS = 1,
+    KNOB_MID = 2,
+    KNOB_TREBLE = 3,
+    KNOB_MASTER_LVL = 4
+};
+
+struct SlotControlState {
+    std::atomic<int32_t> moduleType{static_cast<int32_t>(SlotModuleType::NONE)};
+    std::atomic<int32_t> bypassState{static_cast<int32_t>(SlotBypassState::TRUE_BYPASS)};
+    std::atomic<bool> eqEnabled{true};
+    std::atomic<float> knobs[KNOBS_PER_SLOT];
+    std::atomic<bool> gateEnabled{false};
+    std::atomic<float> gateThresholdDb{-55.0f};
+
+    SlotControlState() {
+        for (int i = 0; i < KNOBS_PER_SLOT; ++i) {
+            knobs[i].store(0.0f, std::memory_order_relaxed);
+        }
+    }
+};
+
+struct GlobalIoState {
+    std::atomic<bool> engineRunning{false};
+    std::atomic<bool> tunerActive{false};
+    std::atomic<bool> tunerMonitorClean{false};
+    std::atomic<float> masterInputGainDb{0.0f};
+    std::atomic<float> masterOutputGainDb{0.0f};
+    std::atomic<bool> inputEqEnabled{true};
+    std::atomic<float> inputLowDb{0.0f};
+    std::atomic<float> inputMidDb{0.0f};
+    std::atomic<float> inputHighDb{0.0f};
+};
+
+struct EngineTelemetry {
+    std::atomic<float> guitarInDbfs{SILENCE_DBFS};
+    std::atomic<float> masterOutDbfs{SILENCE_DBFS};
+    std::array<std::atomic<float>, MAX_SLOTS> stageInDbfs;
+    std::array<std::atomic<float>, MAX_SLOTS> stageOutDbfs;
+    std::atomic<float> latencyMs{0.0f};
+    std::atomic<float> dspLoadPercent{0.0f};
+    std::atomic<uint32_t> xRunCount{0};
+
+    EngineTelemetry() { resetMeters(); }
+
+    void resetMeters() noexcept {
+        guitarInDbfs.store(SILENCE_DBFS, std::memory_order_relaxed);
+        masterOutDbfs.store(SILENCE_DBFS, std::memory_order_relaxed);
+        for (int i = 0; i < MAX_SLOTS; ++i) {
+            stageInDbfs[i].store(SILENCE_DBFS, std::memory_order_relaxed);
+            stageOutDbfs[i].store(SILENCE_DBFS, std::memory_order_relaxed);
+        }
+    }
+};
+
+} // namespace tone3000

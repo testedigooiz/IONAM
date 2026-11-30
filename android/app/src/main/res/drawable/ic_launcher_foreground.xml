@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle horizontal guitar strings -->
+    <path
+        android:strokeColor="#3A4356"
+        android:strokeWidth="1.2"
+        android:pathData="M24,38 L84,38 M24,48 L84,48 M24,58 L84,58 M24,68 L84,68" />
+    <!-- Metallic brushed diagonal bar of X -->
+    <path
+        android:strokeColor="#E2E8F0"
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:pathData="M34,32 L74,76" />
+    <!-- Amber optical hardware diagonal bar of X -->
+    <path
+        android:strokeColor="#FF8A2A"
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round"
+        android:pathData="M74,32 L34,76" />
+    <!-- Center status LED dot -->
+    <path
+        android:fillColor="#00E68A"
+        android:pathData="M54,54m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0" />
+</vector>

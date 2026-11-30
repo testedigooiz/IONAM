@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">IONAM</string>
+    <string name="privacy_title">Política de privacidade</string>
+    <string name="privacy_summary">O IONAM usa a entrada de áudio quando você liga o motor ou abre o afinador. O sinal é processado no aparelho, sem gravação ou envio pelo IONAM. Quando o motor permanece ativo com a tela apagada, o Android indica o serviço em execução. Desligue o motor em Início para parar. As cenas, preferências e cópias dos arquivos que você importa ficam no armazenamento do aplicativo. Você pode apagá-las pelos controles do aplicativo, limpando seus dados nas configurações do Android ou desinstalando o IONAM. Publicador e contato de privacidade: digooiz, testedigooiz@gmail.com.</string>
+    <string name="third_party_title">Licenças de terceiros</string>
+    <string name="third_party_summary">O IONAM inclui o Eigen sob a licença MPL 2.0. O código-fonte correspondente acompanha o aplicativo. Abra o APK como arquivo ZIP e extraia assets/third-party/eigen-source.zip. Os demais avisos e textos de licença ficam nessa mesma pasta dentro do APK. Para solicitar uma cópia, escreva para testedigooiz@gmail.com.</string>
+</resources>

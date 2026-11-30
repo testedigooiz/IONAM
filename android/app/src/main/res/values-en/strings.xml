@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">IONAM</string>
+    <string name="privacy_title">Privacy policy</string>
+    <string name="privacy_summary">IONAM accesses audio input when you turn on the engine or open the tuner. IONAM processes the signal on your device without recording or sending it. When the engine remains active with the screen off, Android indicates that the service is running. Turn the engine off from Home to stop it. Scenes, preferences, and copies of imported files are stored in the app. You can remove them with the app controls, by clearing app data in Android settings, or by uninstalling IONAM. Publisher and privacy contact: digooiz, testedigooiz@gmail.com.</string>
+    <string name="third_party_title">Third-party licenses</string>
+    <string name="third_party_summary">IONAM includes Eigen under the MPL 2.0 license. The corresponding source comes with the app. Open the APK as a ZIP archive and extract assets/third-party/eigen-source.zip. The other notices and license texts are in the same directory inside the APK. You can request a copy at testedigooiz@gmail.com.</string>
+</resources>

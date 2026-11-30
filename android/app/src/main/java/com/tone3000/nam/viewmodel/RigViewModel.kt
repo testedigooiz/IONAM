@@ -1,0 +1,1325 @@
+package com.tone3000.nam.viewmodel
+
+import android.app.Application
+import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.tone3000.nam.NativeRigBridge
+import com.tone3000.nam.data.RigStorage
+import com.tone3000.nam.model.AppLanguage
+import com.tone3000.nam.model.AppTab
+import com.tone3000.nam.model.ChainNode
+import com.tone3000.nam.model.ChorusParams
+import com.tone3000.nam.model.DelayParams
+import com.tone3000.nam.model.DspEffectKind
+import com.tone3000.nam.model.InputRouteMode
+import com.tone3000.nam.model.KnobIndex
+import com.tone3000.nam.model.MAX_CHAIN_SLOTS
+import com.tone3000.nam.model.MasterIoState
+import com.tone3000.nam.model.NamAssetItem
+import com.tone3000.nam.model.NamCategory
+import com.tone3000.nam.model.OrientationLock
+import com.tone3000.nam.model.OutputRouteMode
+import com.tone3000.nam.model.ReverbParams
+import com.tone3000.nam.model.RigScene
+import com.tone3000.nam.model.RigUiState
+import com.tone3000.nam.model.RouteChangePolicy
+import com.tone3000.nam.model.RouteTarget
+import com.tone3000.nam.model.SlotBypassState
+import com.tone3000.nam.model.SlotModuleType
+import com.tone3000.nam.model.SlotState
+import com.tone3000.nam.model.SubSceneState
+import com.tone3000.nam.model.TelemetrySnapshot
+import com.tone3000.nam.service.CordexAudioService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+class RigViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val storage = RigStorage(application)
+    private val telemetryScratch = FloatArray(NativeRigBridge.TELEMETRY_SIZE)
+
+    private val _uiState = MutableStateFlow(RigUiState())
+    val uiState: StateFlow<RigUiState> = _uiState.asStateFlow()
+
+    private val _telemetry = MutableStateFlow(TelemetrySnapshot.silence())
+    val telemetry: StateFlow<TelemetrySnapshot> = _telemetry.asStateFlow()
+
+    private var wasEngineRunningBeforeTuner: Boolean = false
+    private val audioManager: AudioManager? =
+        application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            handleAudioDeviceHotplug()
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+            handleAudioDeviceHotplug()
+        }
+    }
+
+    init {
+        val p = prefs()
+        val savedDarkTheme = p.getBoolean("is_dark_theme", true)
+        val savedLang = AppLanguage.entries.firstOrNull { it.name == p.getString("app_language", null) }
+            ?: AppLanguage.SYSTEM
+        val savedOrient = OrientationLock.entries.firstOrNull { it.name == p.getString("orientation_lock", null) }
+            ?: OrientationLock.AUTO
+        val savedKeepLiveBg = p.getBoolean("keep_live_bg", true)
+        val savedRoutePolicy = RouteChangePolicy.entries.firstOrNull { it.name == p.getString("route_policy", null) }
+            ?: RouteChangePolicy.REOPEN
+        val savedSafeStandby = p.getBoolean("safe_start_standby", true)
+        val savedInputRoute = InputRouteMode.entries.firstOrNull { it.name == p.getString("input_route", null) }
+            ?: InputRouteMode.AUTO
+        val savedOutputRoute = OutputRouteMode.entries.firstOrNull { it.name == p.getString("output_route", null) }
+            ?: OutputRouteMode.AUTO
+
+        val savedScenes = storage.loadScenes()
+        val acervo = storage.loadAcervo()
+        val initialScene = savedScenes.firstOrNull() ?: RigScene(name = "Studio Clean")
+
+        _uiState.update {
+            it.copy(
+                isDarkTheme = savedDarkTheme,
+                language = savedLang,
+                orientationLock = savedOrient,
+                keepLiveInBackground = savedKeepLiveBg,
+                routeChangePolicy = savedRoutePolicy,
+                safeStartInStandby = savedSafeStandby,
+                inputRoute = savedInputRoute,
+                outputRoute = savedOutputRoute,
+                chainNodes = initialScene.chainNodes,
+                engineRunning = false, // Mandatory safe STANDBY startup
+                tunerActive = false,
+                tunerMonitorClean = false,
+                activeScene = initialScene,
+                savedScenes = savedScenes,
+                acervoItems = acervo
+            )
+        }
+
+        if (NativeRigBridge.isNativeAvailable()) {
+            NativeRigBridge.prepare(48000.0f, 1024)
+            NativeRigBridge.setTunerMode(false, false)
+            NativeRigBridge.setRunning(false) // Never start audio capture on app launch
+            pushSceneToNative(initialScene)
+        }
+
+        resolveAndApplyAudioDevices()
+        audioManager?.registerAudioDeviceCallback(audioDeviceCallback, Handler(Looper.getMainLooper()))
+        startTelemetryPolling()
+    }
+
+    private fun handleAudioDeviceHotplug() {
+        val state = _uiState.value
+        if (state.engineRunning && state.routeChangePolicy == RouteChangePolicy.STANDBY) {
+            toggleEngineRunning()
+        }
+        resolveAndApplyAudioDevices()
+    }
+
+    private fun startTelemetryPolling() {
+        viewModelScope.launch {
+            var highLoadTicks = 0
+            while (isActive) {
+                val state = _uiState.value
+                val shouldPoll = (state.engineRunning || state.tunerActive) && NativeRigBridge.isNativeAvailable()
+                val snap = if (shouldPoll) {
+                    NativeRigBridge.readTelemetry(telemetryScratch)
+                } else {
+                    TelemetrySnapshot.silence()
+                }
+                _telemetry.value = snap
+
+                // Optional auto-eco protection: if DSP load stays > 80% for ~0.5s, drop slimmable to Lite (0.5f)
+                if (state.engineRunning && state.autoEcoProtection && !state.ecoModeEnabled && snap.dspLoadPercent > 80.0f) {
+                    highLoadTicks++
+                    if (highLoadTicks >= 20) {
+                        highLoadTicks = 0
+                        setGlobalEcoMode(true)
+                    }
+                } else {
+                    highLoadTicks = 0
+                }
+                delay(25L) // ~40 Hz real atomic polling, zero fake animation
+            }
+        }
+    }
+
+    fun setGlobalEcoMode(enabled: Boolean) {
+        val targetSize = if (enabled) 0.5f else 1.0f
+        val updatedSlots = _uiState.value.activeScene.slots.map { it.copy(slimmableSize = targetSize) }
+        _uiState.update {
+            it.copy(
+                ecoModeEnabled = enabled,
+                activeScene = it.activeScene.copy(slots = updatedSlots),
+                statusMessage = if (enabled) "Modo Lite/Eco (0.5) ativado" else "Modo Full (1.0) ativado"
+            )
+        }
+        if (NativeRigBridge.isNativeAvailable()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                NativeRigBridge.setGlobalSlimmableSize(targetSize)
+            }
+        }
+    }
+
+    fun setAutoEcoProtection(enabled: Boolean) {
+        _uiState.update { it.copy(autoEcoProtection = enabled) }
+        applyAdaptivePolicy()
+    }
+
+    fun resolveNativeNamSlot(slotIndex: Int): Int = slotIndex % 4
+
+    fun setSlotSlimmableSize(slotIndex: Int, size: Float) {
+        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
+        val clamped = size.coerceIn(0.0f, 1.0f)
+        val slots = _uiState.value.activeScene.slots.toMutableList()
+        slots[slotIndex] = slots[slotIndex].copy(slimmableSize = clamped)
+        _uiState.update { it.copy(activeScene = it.activeScene.copy(slots = slots)) }
+        if (NativeRigBridge.isNativeAvailable()) {
+            val nativeSlot = resolveNativeNamSlot(slotIndex)
+            viewModelScope.launch(Dispatchers.IO) {
+                NativeRigBridge.setSlotSlimmableSize(nativeSlot, clamped)
+            }
+        }
+    }
+
+    private fun applyAdaptivePolicy() {
+        val state = _uiState.value
+        val activeNamCount = state.activeScene.slots.count {
+            it.bypassState == SlotBypassState.ACTIVE && !it.namFilePath.isNullOrBlank()
+        }
+        if (NativeRigBridge.isNativeAvailable()) {
+            NativeRigBridge.applyAdaptiveBuffer(activeNamCount)
+        }
+        if (state.autoEcoProtection && activeNamCount >= 2 && !state.ecoModeEnabled) {
+            setGlobalEcoMode(true)
+        }
+    }
+
+    fun setTunerState(active: Boolean, monitorCleanSignal: Boolean) {
+        val prevActive = _uiState.value.tunerActive
+        if (active && !prevActive) {
+            wasEngineRunningBeforeTuner = _uiState.value.engineRunning
+        }
+
+        if (active) {
+            if (NativeRigBridge.isNativeAvailable()) {
+                NativeRigBridge.setTunerMode(true, monitorCleanSignal)
+                if (monitorCleanSignal && !NativeRigBridge.isAudioHostRunning()) {
+                    NativeRigBridge.startAudioHost(48000, 192)
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    tunerActive = true,
+                    tunerMonitorClean = monitorCleanSignal,
+                    statusMessage = if (monitorCleanSignal) "Afinador ativo (Monitor Limpo DI)" else "Afinador ativo (Silencioso)"
+                )
+            }
+        } else {
+            val restoreLive = wasEngineRunningBeforeTuner
+            if (NativeRigBridge.isNativeAvailable()) {
+                NativeRigBridge.setTunerMode(false, false)
+                if (restoreLive) {
+                    if (!NativeRigBridge.isAudioHostRunning()) {
+                        NativeRigBridge.startAudioHost(48000, 192)
+                    }
+                    NativeRigBridge.setRunning(true)
+                } else {
+                    NativeRigBridge.setRunning(false)
+                    NativeRigBridge.stopAudioHost()
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    tunerActive = false,
+                    tunerMonitorClean = false,
+                    engineRunning = restoreLive,
+                    statusMessage = if (restoreLive) "Retornando para LIVE" else "Retornando para STANDBY"
+                )
+            }
+        }
+    }
+
+    fun selectTab(tab: AppTab) {
+        _uiState.update { it.copy(currentTab = tab, selectedSlotOverlayIndex = null) }
+    }
+
+    fun toggleTheme() {
+        val next = !_uiState.value.isDarkTheme
+        _uiState.update { it.copy(isDarkTheme = next) }
+        savePrefBoolean("is_dark_theme", next)
+    }
+
+    fun setLanguage(lang: AppLanguage) {
+        _uiState.update { it.copy(language = lang) }
+        savePrefString("app_language", lang.name)
+    }
+
+    fun setOrientationLock(lock: OrientationLock) {
+        _uiState.update { it.copy(orientationLock = lock) }
+        savePrefString("orientation_lock", lock.name)
+    }
+
+    fun setKeepLiveInBackground(keep: Boolean) {
+        _uiState.update { it.copy(keepLiveInBackground = keep) }
+        savePrefBoolean("keep_live_bg", keep)
+        if (!keep) {
+            CordexAudioService.stop(getApplication())
+        } else if (_uiState.value.engineRunning) {
+            CordexAudioService.start(getApplication())
+        }
+    }
+
+    fun setRouteChangePolicy(policy: RouteChangePolicy) {
+        _uiState.update { it.copy(routeChangePolicy = policy) }
+        savePrefString("route_policy", policy.name)
+    }
+
+    fun setSafeStartInStandby(safe: Boolean) {
+        _uiState.update { it.copy(safeStartInStandby = safe) }
+        savePrefBoolean("safe_start_standby", safe)
+    }
+
+    fun setInputRoute(mode: InputRouteMode) {
+        android.util.Log.i("CordexBtnTest", "CLICK_INPUT_BUTTON: ${mode.name}")
+        _uiState.update { it.copy(inputRoute = mode) }
+        savePrefString("input_route", mode.name)
+        resolveAndApplyAudioDevices()
+    }
+
+    fun setOutputRoute(mode: OutputRouteMode) {
+        android.util.Log.i("CordexBtnTest", "CLICK_OUTPUT_BUTTON: ${mode.name}")
+        _uiState.update { it.copy(outputRoute = mode) }
+        savePrefString("output_route", mode.name)
+        resolveAndApplyAudioDevices()
+    }
+
+    fun resolveAndApplyAudioDevices() {
+        val am = getApplication<Application>().getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val inputs = am.getDevices(AudioManager.GET_DEVICES_INPUTS)
+        val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+
+        val inMode = _uiState.value.inputRoute
+        val outMode = _uiState.value.outputRoute
+
+        fun findInput(types: Set<Int>): AudioDeviceInfo? = inputs.firstOrNull { it.type in types }
+        fun findOutput(types: Set<Int>): AudioDeviceInfo? = outputs.firstOrNull { it.type in types }
+
+        val usbInTypes = setOf(AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET)
+        val p2InTypes = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET)
+        val micInTypes = setOf(AudioDeviceInfo.TYPE_BUILTIN_MIC)
+        val btInTypes = buildSet {
+            add(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(AudioDeviceInfo.TYPE_BLE_HEADSET)
+            }
+        }
+
+        val usbOutTypes = setOf(AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET)
+        val p2OutTypes = setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+        val spkOutTypes = setOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+        val btOutTypes = buildSet {
+            add(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                add(AudioDeviceInfo.TYPE_BLE_HEADSET)
+                add(AudioDeviceInfo.TYPE_BLE_SPEAKER)
+            }
+        }
+
+        // Resolucao de Entrada:
+        // AUTO: prioriza USB -> P2 -> MIC (16), NUNCA seleciona Bluetooth automaticamente
+        val inTarget: RouteTarget = when (inMode) {
+            InputRouteMode.AUTO -> {
+                val dev = findInput(usbInTypes) ?: findInput(p2InTypes) ?: findInput(micInTypes)
+                if (dev != null) {
+                    val label = when {
+                        dev.type in usbInTypes -> "USB Audio • 48kHz"
+                        dev.type in p2InTypes -> "Entrada P2 • 48kHz"
+                        else -> "Mic Interno • 48kHz"
+                    }
+                    RouteTarget(deviceId = dev.id, isAvailable = true, displayName = label)
+                } else {
+                    RouteTarget(deviceId = -1, isAvailable = false, displayName = "AUTO • Indisponível")
+                }
+            }
+            InputRouteMode.USB -> {
+                val dev = findInput(usbInTypes)
+                if (dev != null) {
+                    RouteTarget(deviceId = dev.id, isAvailable = true, displayName = "USB Audio • 48kHz")
+                } else {
+                    RouteTarget(deviceId = -1, isAvailable = false, displayName = "USB • Indisponível")
+                }
+            }
+            InputRouteMode.P2 -> {
+                val dev = findInput(p2InTypes)
+                if (dev != null) {
+                    RouteTarget(deviceId = dev.id, isAvailable = true, displayName = "Entrada P2 • 48kHz")
+                } else {
+                    RouteTarget(deviceId = -1, isAvailable = false, displayName = "P2 • Indisponível")
+                }
+            }
+            InputRouteMode.MIC -> {
+                val dev = findInput(micInTypes)
+                if (dev != null) {
+                    RouteTarget(deviceId = dev.id, isAvailable = true, displayName = "Mic Interno • 48kHz")
+                } else {
+                    RouteTarget(deviceId = -1, isAvailable = false, displayName = "MIC • Indisponível")
+                }
+            }
+            InputRouteMode.BL -> {
+                val dev = findInput(btInTypes)
+                if (dev != null) {
+                    val name = dev.productName.toString().ifEmpty { "Bluetooth SCO" }
+                    RouteTarget(deviceId = dev.id, isAvailable = true, displayName = "$name • SCO", isHighLatencyBt = true)
+                } else {
+                    RouteTarget(deviceId = -1, isAvailable = false, displayName = "BL • Indisponível", isHighLatencyBt = true)
+                }
+            }
+        }
+
+        // Resolucao de Saida:
+        // AUTO: prioriza USB -> FONE P2 -> FALANTE (3), NUNCA seleciona Bluetooth automaticamente
+        val outTarget: RouteTarget = when (outMode) {
+            OutputRouteMode.AUTO -> {
+                val dev = findOutput(usbOutTypes) ?: findOutput(p2OutTypes) ?: findOutput(spkOutTypes)
+                if (dev != null) {
+                    val label = when {
+                        dev.type in usbOutTypes -> "USB Audio Out"
+                        dev.type in p2OutTypes -> "Fone P2 • Direto"
+                        else -> "Alto-falante"
+                    }
+                    RouteTarget(deviceId = dev.id, isAvailable = true, displayName = label)
+                } else {
+                    RouteTarget(deviceId = -1, isAvailable = false, displayName = "AUTO • Indisponível")
+                }
+            }
+            OutputRouteMode.USB -> {
+                val dev = findOutput(usbOutTypes)
+                if (dev != null) {
+                    RouteTarget(deviceId = dev.id, isAvailable = true, displayName = "USB Audio Out")
+                } else {
+                    RouteTarget(deviceId = -1, isAvailable = false, displayName = "USB • Indisponível")
+                }
+            }
+            OutputRouteMode.P2 -> {
+                val dev = findOutput(p2OutTypes)
+                if (dev != null) {
+                    RouteTarget(deviceId = dev.id, isAvailable = true, displayName = "Fone P2 • Direto")
+                } else {
+                    RouteTarget(deviceId = -1, isAvailable = false, displayName = "FONE P2 • Indisponível")
+                }
+            }
+            OutputRouteMode.SPEAKER -> {
+                val dev = findOutput(spkOutTypes)
+                if (dev != null) {
+                    RouteTarget(deviceId = dev.id, isAvailable = true, displayName = "Alto-falante")
+                } else {
+                    RouteTarget(deviceId = -1, isAvailable = false, displayName = "FALANTE • Indisponível")
+                }
+            }
+            OutputRouteMode.BL -> {
+                val dev = findOutput(btOutTypes)
+                if (dev != null) {
+                    val name = dev.productName.toString().ifEmpty { "Bluetooth A2DP" }
+                    RouteTarget(deviceId = dev.id, isAvailable = true, displayName = "$name • LATÊNCIA ALTA", isHighLatencyBt = true)
+                } else {
+                    RouteTarget(deviceId = -1, isAvailable = false, displayName = "BL • Indisponível", isHighLatencyBt = true)
+                }
+            }
+        }
+
+        // Isolamento de Bluetooth:
+        // Apenas liga SCO e MODE_IN_COMMUNICATION quando ENTRADA = BL e disponivel.
+        // Se apenas SAIDA = BL (ex: MIC + BL ou USB + BL), mantem SCO desligado e MODE_NORMAL
+        // para que o Android nao ligue o mic do fone BT nem misture os microfones.
+        if (inMode == InputRouteMode.BL && inTarget.isAvailable) {
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
+            try {
+                am.startBluetoothSco()
+                am.isBluetoothScoOn = true
+            } catch (_: Exception) {}
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val commDev = inputs.firstOrNull { it.id == inTarget.deviceId }
+                if (commDev != null) {
+                    am.setCommunicationDevice(commDev)
+                }
+            }
+            viewModelScope.launch(Dispatchers.IO) {
+                // Estabilização da Transição SCO: aguarda o handshake do hardware Bluetooth
+                // e zera qualquer xRun espúrio ocorrido na troca de perfil
+                delay(800)
+                if (NativeRigBridge.isNativeAvailable()) {
+                    NativeRigBridge.resetXRuns()
+                }
+            }
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.clearCommunicationDevice()
+            }
+            try {
+                am.stopBluetoothSco()
+                am.isBluetoothScoOn = false
+            } catch (_: Exception) {}
+            am.mode = AudioManager.MODE_NORMAL
+        }
+
+        _uiState.update {
+            it.copy(
+                activeInputDeviceLabel = inTarget.displayName,
+                activeOutputDeviceLabel = outTarget.displayName,
+                activeInputRouteTarget = inTarget,
+                activeOutputRouteTarget = outTarget
+            )
+        }
+
+        val inId = if (inTarget.isAvailable) inTarget.deviceId else -1
+        val outId = if (outTarget.isAvailable) outTarget.deviceId else -1
+
+        android.util.Log.i(
+            "CordexAudioRoute",
+            "ACTIVE_STREAM | inReq=$inId/${inTarget.isAvailable} inActual=$inId | outReq=$outId/${outTarget.isAvailable} outActual=$outId | mode=${am.mode} sco=${am.isBluetoothScoOn} xRuns=${telemetry.value.xRunCount}"
+        )
+        android.util.Log.i(
+            "CordexMatrixAudit",
+            "MATRIX_PAIR: IN=${inMode.name} (reqInId=$inId, avail=${inTarget.isAvailable}) | OUT=${outMode.name} (reqOutId=$outId, avail=${outTarget.isAvailable}) | engineRunning=${_uiState.value.engineRunning} | xRuns=${telemetry.value.xRunCount}"
+        )
+
+        if (NativeRigBridge.isNativeAvailable()) {
+            NativeRigBridge.setAudioRouteTargets(
+                inTarget.deviceId,
+                inTarget.isAvailable,
+                outTarget.deviceId,
+                outTarget.isAvailable
+            )
+        }
+    }
+
+    fun toggleDspChainNode(kind: DspEffectKind) {
+        val current = _uiState.value.chainNodes.toMutableList()
+        val existingIdx = current.indexOfFirst { it.dspKind == kind }
+        if (existingIdx >= 0) {
+            current.removeAt(existingIdx)
+        } else {
+            current.add(ChainNode(id = "dsp_${kind.name}", dspKind = kind, dspEnabled = true))
+        }
+        _uiState.update {
+            it.copy(
+                chainNodes = current,
+                activeScene = it.activeScene.copy(chainNodes = current)
+            )
+        }
+        syncNativeChainAndDsp()
+    }
+
+    fun toggleDspNodeBypass(kind: DspEffectKind) {
+        val updated = _uiState.value.chainNodes.map { node ->
+            if (node.dspKind == kind) node.copy(dspEnabled = !node.dspEnabled) else node
+        }
+        _uiState.update {
+            it.copy(
+                chainNodes = updated,
+                activeScene = it.activeScene.copy(chainNodes = updated)
+            )
+        }
+        syncNativeChainAndDsp()
+    }
+
+    fun updateChorusParams(transform: (ChorusParams) -> ChorusParams) {
+        val next = transform(_uiState.value.activeScene.dspEffects.chorus)
+        val clamped = next.copy(
+            rateHz = next.rateHz.coerceIn(0.2f, 5.0f),
+            depth = next.depth.coerceIn(0.0f, 1.0f),
+            tone = next.tone.coerceIn(0.0f, 1.0f),
+            mix = next.mix.coerceIn(0.0f, 1.0f)
+        )
+        _uiState.update { state ->
+            state.copy(
+                activeScene = state.activeScene.copy(
+                    dspEffects = state.activeScene.dspEffects.copy(chorus = clamped)
+                )
+            )
+        }
+        syncNativeChainAndDsp()
+        persistActiveSceneIfSaved()
+    }
+
+    fun updateDelayParams(transform: (DelayParams) -> DelayParams) {
+        val next = transform(_uiState.value.activeScene.dspEffects.delay)
+        val clamped = next.copy(
+            timeMs = next.timeMs.coerceIn(20.0f, 1200.0f),
+            feedback = next.feedback.coerceIn(0.0f, 0.90f),
+            tone = next.tone.coerceIn(0.0f, 1.0f),
+            mix = next.mix.coerceIn(0.0f, 1.0f)
+        )
+        _uiState.update { state ->
+            state.copy(
+                activeScene = state.activeScene.copy(
+                    dspEffects = state.activeScene.dspEffects.copy(delay = clamped)
+                )
+            )
+        }
+        syncNativeChainAndDsp()
+        persistActiveSceneIfSaved()
+    }
+
+    fun updateReverbParams(transform: (ReverbParams) -> ReverbParams) {
+        val next = transform(_uiState.value.activeScene.dspEffects.reverb)
+        val clamped = next.copy(
+            decaySec = next.decaySec.coerceIn(0.5f, 6.0f),
+            tone = next.tone.coerceIn(0.0f, 1.0f),
+            mix = next.mix.coerceIn(0.0f, 1.0f)
+        )
+        _uiState.update { state ->
+            state.copy(
+                activeScene = state.activeScene.copy(
+                    dspEffects = state.activeScene.dspEffects.copy(reverb = clamped)
+                )
+            )
+        }
+        syncNativeChainAndDsp()
+        persistActiveSceneIfSaved()
+    }
+
+    private fun persistActiveSceneIfSaved() {
+        val state = _uiState.value
+        val active = state.activeScene.copy(chainNodes = state.chainNodes)
+        val existingIdx = state.savedScenes.indexOfFirst { it.id == active.id }
+        if (existingIdx >= 0) {
+            val updated = state.savedScenes.toMutableList()
+            updated[existingIdx] = active
+            _uiState.update { it.copy(savedScenes = updated) }
+            viewModelScope.launch(Dispatchers.IO) {
+                storage.saveScenes(updated)
+            }
+        }
+    }
+
+    fun moveChainNode(fromIdx: Int, toIdx: Int) {
+        moveChainSlot(fromIdx, toIdx)
+    }
+
+    fun moveChainSlot(fromIdx: Int, toIdx: Int) {
+        val slots = _uiState.value.activeScene.slots.toMutableList()
+        if (fromIdx !in slots.indices || toIdx !in slots.indices || fromIdx == toIdx) return
+        val tmp = slots[fromIdx]
+        slots[fromIdx] = slots[toIdx].copy(slotIndex = fromIdx)
+        slots[toIdx] = tmp.copy(slotIndex = toIdx)
+        _uiState.update {
+            it.copy(activeScene = it.activeScene.copy(slots = slots))
+        }
+        syncNativeChainAndDsp()
+    }
+
+    fun syncNativeChainAndDsp() {
+        if (!NativeRigBridge.isNativeAvailable()) return
+        val state = _uiState.value
+        val slots = state.activeScene.slots
+        val fx = state.activeScene.dspEffects
+
+        val activeNodeIds = mutableListOf<Int>()
+        slots.forEach { slot ->
+            if (slot.moduleType == SlotModuleType.NAM_AMP && !slot.namFilePath.isNullOrBlank()) {
+                activeNodeIds.add(resolveNativeNamSlot(slot.slotIndex))
+            } else if (slot.moduleType == SlotModuleType.DSP_EFFECT && slot.dspKind != null) {
+                when (slot.dspKind) {
+                    DspEffectKind.CHORUS -> activeNodeIds.add(4)
+                    DspEffectKind.DELAY -> activeNodeIds.add(5)
+                    DspEffectKind.REVERB -> activeNodeIds.add(6)
+                }
+            }
+        }
+
+        NativeRigBridge.setUnifiedChainOrder(activeNodeIds.toIntArray())
+
+        val chorusSlot = slots.firstOrNull { it.dspKind == DspEffectKind.CHORUS }
+        val delaySlot = slots.firstOrNull { it.dspKind == DspEffectKind.DELAY }
+        val reverbSlot = slots.firstOrNull { it.dspKind == DspEffectKind.REVERB }
+
+        NativeRigBridge.setDspChorusParams(
+            chorusSlot != null && chorusSlot.bypassState == SlotBypassState.ACTIVE,
+            fx.chorus.rateHz, fx.chorus.depth, fx.chorus.tone, fx.chorus.mix
+        )
+        NativeRigBridge.setDspDelayParams(
+            delaySlot != null && delaySlot.bypassState == SlotBypassState.ACTIVE,
+            fx.delay.timeMs, fx.delay.feedback, fx.delay.tone, fx.delay.mix
+        )
+        NativeRigBridge.setDspReverbParams(
+            reverbSlot != null && reverbSlot.bypassState == SlotBypassState.ACTIVE,
+            fx.reverb.decaySec, fx.reverb.tone, fx.reverb.mix
+        )
+    }
+
+    private fun prefs() = getApplication<Application>()
+        .getSharedPreferences("cordex_prefs", android.content.Context.MODE_PRIVATE)
+
+    private fun savePrefBoolean(key: String, value: Boolean) {
+        prefs().edit().putBoolean(key, value).apply()
+    }
+
+    private fun savePrefString(key: String, value: String) {
+        prefs().edit().putString(key, value).apply()
+    }
+
+    fun toggleEngineRunning() {
+        val nextRunning = !_uiState.value.engineRunning
+        if (NativeRigBridge.isNativeAvailable()) {
+            if (nextRunning) {
+                resolveAndApplyAudioDevices()
+                val started = NativeRigBridge.startAudioHost(48000, 192)
+                NativeRigBridge.setRunning(started)
+                if (started && _uiState.value.keepLiveInBackground) {
+                    CordexAudioService.start(getApplication())
+                }
+                _uiState.update {
+                    it.copy(
+                        engineRunning = started,
+                        statusMessage = if (started) "DSP ativo (48 kHz)" else "Falha ao abrir Oboe"
+                    )
+                }
+            } else {
+                NativeRigBridge.setRunning(false)
+                NativeRigBridge.stopAudioHost()
+                CordexAudioService.stop(getApplication())
+                _uiState.update { it.copy(engineRunning = false, statusMessage = "DSP pausado") }
+            }
+        } else {
+            _uiState.update { it.copy(engineRunning = nextRunning) }
+        }
+    }
+
+    fun createNewScene() {
+        createNewSceneNamed("Cena ${_uiState.value.savedScenes.size + 1}")
+    }
+
+    fun createNewSceneNamed(name: String) {
+        val cleanName = name.trim().ifBlank { "Nova Cena" }
+        val newScene = RigScene(
+            id = UUID.randomUUID().toString(),
+            name = cleanName,
+            activeSubScene = "A",
+            isDirty = false
+        )
+        val updatedList = _uiState.value.savedScenes.toMutableList()
+        updatedList.add(0, newScene)
+        storage.saveScenes(updatedList)
+        _uiState.update {
+            it.copy(
+                activeScene = newScene,
+                savedScenes = updatedList,
+                chainNodes = newScene.chainNodes,
+                currentTab = AppTab.CENAS,
+                selectedSlotOverlayIndex = null,
+                statusMessage = "Cena '$cleanName' criada"
+            )
+        }
+        pushSceneToNative(newScene)
+    }
+
+    fun renameActiveScene(newName: String) {
+        _uiState.update { state ->
+            state.copy(activeScene = state.activeScene.copy(name = newName, isDirty = true))
+        }
+    }
+
+    fun saveActiveScene() {
+        val cur = _uiState.value.activeScene
+        val curSubState = SubSceneState(
+            id = cur.activeSubScene,
+            routingOrder = cur.routingOrder,
+            slots = cur.slots,
+            chainNodes = _uiState.value.chainNodes
+        )
+        val updatedSubScenes = cur.getEffectiveSubScenes().toMutableMap()
+        updatedSubScenes[cur.activeSubScene] = curSubState
+
+        val current = cur.copy(
+            name = cur.name.trim().ifBlank { "Cena sem nome" },
+            chainNodes = _uiState.value.chainNodes,
+            subScenes = updatedSubScenes,
+            isDirty = false
+        )
+        val updatedList = _uiState.value.savedScenes.toMutableList()
+        val existingIdx = updatedList.indexOfFirst { it.id == current.id }
+        if (existingIdx >= 0) {
+            updatedList[existingIdx] = current
+        } else {
+            updatedList.add(0, current)
+        }
+        storage.saveScenes(updatedList)
+        _uiState.update {
+            it.copy(
+                activeScene = current,
+                savedScenes = updatedList,
+                statusMessage = "Cena '${current.name}' salva"
+            )
+        }
+    }
+
+    fun loadScene(scene: RigScene) {
+        val effectiveSubs = scene.getEffectiveSubScenes()
+        val activeSubId = scene.activeSubScene.ifBlank { "A" }
+        val activeSub = effectiveSubs[activeSubId] ?: SubSceneState(
+            id = activeSubId,
+            routingOrder = scene.routingOrder,
+            slots = scene.slots,
+            chainNodes = scene.chainNodes
+        )
+        val resolved = scene.copy(
+            activeSubScene = activeSubId,
+            subScenes = effectiveSubs,
+            routingOrder = activeSub.routingOrder,
+            slots = activeSub.slots,
+            chainNodes = activeSub.chainNodes,
+            isDirty = false
+        )
+        _uiState.update {
+            it.copy(
+                activeScene = resolved,
+                chainNodes = resolved.chainNodes,
+                selectedSlotOverlayIndex = null,
+                statusMessage = "Cena '${resolved.name}' carregada"
+            )
+        }
+        pushSceneToNative(resolved)
+    }
+
+    fun switchSubScene(subId: String) {
+        val cur = _uiState.value.activeScene
+        if (cur.activeSubScene == subId) return
+
+        val curSubState = SubSceneState(
+            id = cur.activeSubScene,
+            routingOrder = cur.routingOrder,
+            slots = cur.slots,
+            chainNodes = _uiState.value.chainNodes
+        )
+        val effectiveSubs = cur.getEffectiveSubScenes().toMutableMap()
+        effectiveSubs[cur.activeSubScene] = curSubState
+
+        val targetSub = effectiveSubs[subId] ?: curSubState.copy(id = subId)
+        effectiveSubs[subId] = targetSub
+
+        val updatedScene = cur.copy(
+            activeSubScene = subId,
+            subScenes = effectiveSubs,
+            routingOrder = targetSub.routingOrder,
+            slots = targetSub.slots,
+            chainNodes = targetSub.chainNodes
+        )
+
+        _uiState.update {
+            it.copy(
+                activeScene = updatedScene,
+                chainNodes = targetSub.chainNodes,
+                selectedSlotOverlayIndex = null,
+                statusMessage = "Subcena $subId ativada"
+            )
+        }
+        pushSceneToNative(updatedScene)
+    }
+
+    fun deleteCurrentScene() {
+        val currentId = _uiState.value.activeScene.id
+        val updated = _uiState.value.savedScenes.filterNot { it.id == currentId }
+        storage.saveScenes(updated)
+        val fallback = updated.firstOrNull() ?: RigScene(
+            id = UUID.randomUUID().toString(),
+            name = "Studio Clean"
+        )
+        _uiState.update {
+            it.copy(
+                savedScenes = updated,
+                activeScene = fallback,
+                chainNodes = fallback.chainNodes,
+                statusMessage = "Cena excluída"
+            )
+        }
+        pushSceneToNative(fallback)
+    }
+
+    fun deleteSavedScene(sceneId: String) {
+        val updated = _uiState.value.savedScenes.filterNot { it.id == sceneId }
+        storage.saveScenes(updated)
+        _uiState.update {
+            it.copy(
+                savedScenes = updated,
+                statusMessage = "Cena excluída"
+            )
+        }
+    }
+
+    fun updateMasterIo(transform: (MasterIoState) -> MasterIoState) {
+        val nextIo = transform(_uiState.value.activeScene.masterIo)
+        _uiState.update { state ->
+            state.copy(activeScene = state.activeScene.copy(masterIo = nextIo))
+        }
+        if (NativeRigBridge.isNativeAvailable()) {
+            NativeRigBridge.setMasterIo(
+                nextIo.inputGainDb,
+                nextIo.outputGainDb,
+                nextIo.inputEqEnabled,
+                nextIo.lowDb,
+                nextIo.midDb,
+                nextIo.highDb
+            )
+        }
+    }
+
+    fun openSlotOverlay(slotIndex: Int) {
+        _uiState.update { it.copy(selectedSlotOverlayIndex = slotIndex) }
+    }
+
+    fun closeSlotOverlay() {
+        _uiState.update { it.copy(selectedSlotOverlayIndex = null) }
+    }
+
+    fun toggleSlotBypass(slotIndex: Int) {
+        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
+        val slots = _uiState.value.activeScene.slots.toMutableList()
+        val slot = slots[slotIndex]
+        val nextBypass = if (slot.bypassState == SlotBypassState.ACTIVE) {
+            SlotBypassState.TRUE_BYPASS
+        } else {
+            SlotBypassState.ACTIVE
+        }
+        val updated = slot.copy(bypassState = nextBypass)
+        slots[slotIndex] = updated
+        _uiState.update { it.copy(activeScene = it.activeScene.copy(slots = slots, isDirty = true)) }
+
+        if (NativeRigBridge.isNativeAvailable() && updated.moduleType == SlotModuleType.NAM_AMP) {
+            val nativeSlot = resolveNativeNamSlot(slotIndex)
+            NativeRigBridge.setSlotConfig(
+                nativeSlot,
+                updated.moduleType.nativeValue,
+                updated.bypassState.nativeValue,
+                updated.gateEnabled,
+                updated.gateThresholdDb
+            )
+        }
+        syncNativeChainAndDsp()
+        applyAdaptivePolicy()
+    }
+
+    fun updateSlotKnob(slotIndex: Int, knob: KnobIndex, valueDb: Float) {
+        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
+        val clamped = valueDb.coerceIn(-24.0f, 24.0f)
+        val slots = _uiState.value.activeScene.slots.toMutableList()
+        slots[slotIndex] = slots[slotIndex].withKnob(knob, clamped)
+        _uiState.update { it.copy(activeScene = it.activeScene.copy(slots = slots, isDirty = true)) }
+
+        if (NativeRigBridge.isNativeAvailable() && slots[slotIndex].moduleType == SlotModuleType.NAM_AMP) {
+            val nativeSlot = resolveNativeNamSlot(slotIndex)
+            NativeRigBridge.setSlotKnob(nativeSlot, knob.index, clamped)
+        }
+    }
+
+    fun updateSlotGate(slotIndex: Int, enabled: Boolean, thresholdDb: Float) {
+        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
+        val clamped = thresholdDb.coerceIn(-80.0f, -15.0f)
+        val slots = _uiState.value.activeScene.slots.toMutableList()
+        val updated = slots[slotIndex].copy(gateEnabled = enabled, gateThresholdDb = clamped)
+        slots[slotIndex] = updated
+        _uiState.update { it.copy(activeScene = it.activeScene.copy(slots = slots, isDirty = true)) }
+
+        if (NativeRigBridge.isNativeAvailable() && updated.moduleType == SlotModuleType.NAM_AMP) {
+            val nativeSlot = resolveNativeNamSlot(slotIndex)
+            NativeRigBridge.setSlotConfig(
+                nativeSlot,
+                updated.moduleType.nativeValue,
+                updated.bypassState.nativeValue,
+                updated.gateEnabled,
+                updated.gateThresholdDb
+            )
+        }
+        applyAdaptivePolicy()
+    }
+
+    fun toggleSlotEq(slotIndex: Int) {
+        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
+        val slots = _uiState.value.activeScene.slots.toMutableList()
+        val slot = slots[slotIndex]
+        val nextEq = !slot.eqEnabled
+        val updated = slot.copy(eqEnabled = nextEq)
+        slots[slotIndex] = updated
+        _uiState.update { it.copy(activeScene = it.activeScene.copy(slots = slots, isDirty = true)) }
+
+        if (NativeRigBridge.isNativeAvailable() && updated.moduleType == SlotModuleType.NAM_AMP) {
+            val nativeSlot = resolveNativeNamSlot(slotIndex)
+            NativeRigBridge.setSlotEqEnabled(nativeSlot, nextEq)
+        }
+    }
+
+    fun removeChainModule(activeIdx: Int) {
+        val currentSlots = _uiState.value.activeScene.slots
+        val activeSlots = currentSlots.filter { it.moduleType != SlotModuleType.NONE }.toMutableList()
+        if (activeIdx !in activeSlots.indices) return
+
+        val removed = activeSlots.removeAt(activeIdx)
+        if (NativeRigBridge.isNativeAvailable() && removed.moduleType == SlotModuleType.NAM_AMP) {
+            val nativeSlot = resolveNativeNamSlot(removed.slotIndex)
+            NativeRigBridge.clearSlotNamModel(nativeSlot)
+            NativeRigBridge.setSlotConfig(nativeSlot, SlotModuleType.NONE.nativeValue, SlotBypassState.TRUE_BYPASS.nativeValue, false, -55f)
+        }
+
+        val newSlots = List(MAX_CHAIN_SLOTS) { i ->
+            if (i < activeSlots.size) {
+                activeSlots[i].copy(slotIndex = i, title = "Slot ${i + 1}")
+            } else {
+                SlotState(slotIndex = i, title = "Slot ${i + 1}", moduleType = SlotModuleType.NONE)
+            }
+        }
+
+        _uiState.update {
+            it.copy(
+                activeScene = it.activeScene.copy(slots = newSlots, isDirty = true),
+                statusMessage = "Módulo removido da cadeia"
+            )
+        }
+        syncNativeChainAndDsp()
+    }
+
+    fun moveChainModule(fromIdx: Int, toIdx: Int) {
+        val currentSlots = _uiState.value.activeScene.slots
+        val activeSlots = currentSlots.filter { it.moduleType != SlotModuleType.NONE }.toMutableList()
+        if (fromIdx !in activeSlots.indices || toIdx !in activeSlots.indices || fromIdx == toIdx) return
+
+        val item = activeSlots.removeAt(fromIdx)
+        activeSlots.add(toIdx, item)
+
+        val newSlots = List(MAX_CHAIN_SLOTS) { i ->
+            if (i < activeSlots.size) {
+                activeSlots[i].copy(slotIndex = i, title = "Slot ${i + 1}")
+            } else {
+                SlotState(slotIndex = i, title = "Slot ${i + 1}", moduleType = SlotModuleType.NONE)
+            }
+        }
+
+        _uiState.update {
+            it.copy(
+                activeScene = it.activeScene.copy(slots = newSlots, isDirty = true)
+            )
+        }
+        syncNativeChainAndDsp()
+    }
+
+    fun swapRoutingPositions(posA: Int, posB: Int) {
+        if (posA !in 0..3 || posB !in 0..3 || posA == posB) return
+        val order = _uiState.value.activeScene.routingOrder.toMutableList()
+        val tmp = order[posA]
+        order[posA] = order[posB]
+        order[posB] = tmp
+        _uiState.update { it.copy(activeScene = it.activeScene.copy(routingOrder = order)) }
+
+        if (NativeRigBridge.isNativeAvailable()) {
+            NativeRigBridge.setSlotOrder(order[0], order[1], order[2], order[3])
+        }
+    }
+
+    fun selectCategory(category: NamCategory) {
+        _uiState.update { it.copy(selectedCategory = category) }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun importNamFromSaf(uri: Uri, targetCategory: NamCategory = NamCategory.IMPORTADOS) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val resolvedCat = if (targetCategory.isAssignable) targetCategory else NamCategory.IMPORTADOS
+            val imported = storage.importFromDocumentUri(uri, resolvedCat)
+            if (imported.isNotEmpty()) {
+                val updated = imported + _uiState.value.acervoItems
+                storage.saveAcervo(updated)
+                _uiState.update {
+                    it.copy(
+                        acervoItems = updated,
+                        selectedCategory = resolvedCat,
+                        statusMessage = "Importados ${imported.size} modelo(s) em ${resolvedCat.label}"
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(statusMessage = "Nenhum .nam encontrado no arquivo selecionado") }
+            }
+        }
+    }
+
+    fun importFolderFromSaf(treeUri: Uri, targetCategory: NamCategory = NamCategory.IMPORTADOS) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val resolvedCat = if (targetCategory.isAssignable) targetCategory else NamCategory.IMPORTADOS
+            val imported = storage.importFromTreeUri(treeUri, resolvedCat)
+            if (imported.isNotEmpty()) {
+                val updated = imported + _uiState.value.acervoItems
+                storage.saveAcervo(updated)
+                _uiState.update {
+                    it.copy(
+                        acervoItems = updated,
+                        selectedCategory = resolvedCat,
+                        statusMessage = "Pasta importada: ${imported.size} .nam em ${resolvedCat.label}"
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(statusMessage = "Nenhum .nam encontrado na pasta selecionada") }
+            }
+        }
+    }
+
+    fun deleteAcervoItem(asset: NamAssetItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = _uiState.value.acervoItems.filterNot { it.id == asset.id }
+            storage.saveAcervo(updated)
+            runCatching { java.io.File(asset.filePath).delete() }
+            _uiState.update {
+                it.copy(
+                    acervoItems = updated,
+                    statusMessage = "Removido do acervo: ${asset.name}"
+                )
+            }
+        }
+    }
+
+    fun deleteAcervoGroup(variants: List<NamAssetItem>) {
+        if (variants.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val ids = variants.map { it.id }.toSet()
+            val updated = _uiState.value.acervoItems.filterNot { it.id in ids }
+            storage.saveAcervo(updated)
+            variants.forEach { runCatching { java.io.File(it.filePath).delete() } }
+            _uiState.update {
+                it.copy(
+                    acervoItems = updated,
+                    statusMessage = "Grupo removido (${variants.size} modelos)"
+                )
+            }
+        }
+    }
+
+    fun toggleAcervoFavorite(itemId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val updated = _uiState.value.acervoItems.map { item ->
+                if (item.id == itemId) item.copy(isFavorite = !item.isFavorite) else item
+            }
+            storage.saveAcervo(updated)
+            _uiState.update { it.copy(acervoItems = updated) }
+        }
+    }
+
+    fun importAndAssignNamToSlot(uri: Uri, slotIndex: Int) {
+        if (slotIndex !in 0..3) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val imported = storage.importFromDocumentUri(uri, NamCategory.IMPORTADOS)
+            if (imported.isNotEmpty()) {
+                val updated = imported + _uiState.value.acervoItems
+                storage.saveAcervo(updated)
+                _uiState.update { it.copy(acervoItems = updated) }
+                val ordered = com.tone3000.nam.data.NamGrouping.resolveSiblingVariants(
+                    updated, imported.first().filePath, imported.first().groupId
+                )
+                assignNamToSlot(ordered.firstOrNull() ?: imported.first(), slotIndex)
+            } else {
+                _uiState.update { it.copy(statusMessage = "Não foi possível importar o arquivo .nam/.zip") }
+            }
+        }
+    }
+
+    fun assignNamToSlot(asset: NamAssetItem, slotIndex: Int) {
+        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
+        val nativeSlot = resolveNativeNamSlot(slotIndex)
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = if (NativeRigBridge.isNativeAvailable()) {
+                NativeRigBridge.loadSlotNamFromFile(nativeSlot, asset.filePath, 48000.0)
+            } else {
+                true
+            }
+            if (loaded) {
+                val slots = _uiState.value.activeScene.slots.toMutableList()
+                val updated = slots[slotIndex].copy(
+                    moduleType = SlotModuleType.NAM_AMP,
+                    bypassState = SlotBypassState.ACTIVE,
+                    namModelName = asset.name,
+                    namFilePath = asset.filePath,
+                    namModelWeightBadge = asset.modelWeightBadge,
+                    dspKind = null,
+                    namGroupId = asset.groupId,
+                    namGroupTitle = asset.groupTitle,
+                    namVariantLabel = asset.variantLabel
+                )
+                slots[slotIndex] = updated
+                if (NativeRigBridge.isNativeAvailable()) {
+                    NativeRigBridge.setSlotConfig(
+                        nativeSlot,
+                        updated.moduleType.nativeValue,
+                        updated.bypassState.nativeValue,
+                        updated.gateEnabled,
+                        updated.gateThresholdDb
+                    )
+                }
+                _uiState.update {
+                    it.copy(
+                        activeScene = it.activeScene.copy(slots = slots, isDirty = true),
+                        statusMessage = "${asset.name} carregado no Slot ${slotIndex + 1}"
+                    )
+                }
+                syncNativeChainAndDsp()
+            } else {
+                _uiState.update {
+                    it.copy(statusMessage = "Erro ao carregar ${asset.name} no Slot ${slotIndex + 1}")
+                }
+            }
+        }
+    }
+
+    fun assignDspToSlot(kind: DspEffectKind, slotIndex: Int) {
+        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
+        val slots = _uiState.value.activeScene.slots.toMutableList()
+        slots[slotIndex] = SlotState(
+            slotIndex = slotIndex,
+            title = kind.label,
+            moduleType = SlotModuleType.DSP_EFFECT,
+            bypassState = SlotBypassState.ACTIVE,
+            dspKind = kind
+        )
+        _uiState.update {
+            it.copy(
+                activeScene = it.activeScene.copy(slots = slots, isDirty = true),
+                statusMessage = "${kind.label} inserido no Slot ${slotIndex + 1}"
+            )
+        }
+        syncNativeChainAndDsp()
+    }
+
+    fun importNamForSlot(uri: Uri, slotIndex: Int) {
+        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val imported = storage.importFromDocumentUri(uri, NamCategory.CABECOTES)
+            if (imported.isNotEmpty()) {
+                val updatedAcervo = storage.loadAcervo()
+                _uiState.update { it.copy(acervoItems = updatedAcervo) }
+                assignNamToSlot(imported.first(), slotIndex)
+            }
+        }
+    }
+
+    fun clearSlot(slotIndex: Int) {
+        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
+        val slots = _uiState.value.activeScene.slots.toMutableList()
+        val nativeSlot = resolveNativeNamSlot(slotIndex)
+        val cleared = SlotState(slotIndex = slotIndex, moduleType = SlotModuleType.NONE, bypassState = SlotBypassState.TRUE_BYPASS)
+        slots[slotIndex] = cleared
+        if (NativeRigBridge.isNativeAvailable()) {
+            NativeRigBridge.setSlotConfig(
+                nativeSlot,
+                cleared.moduleType.nativeValue,
+                cleared.bypassState.nativeValue,
+                false,
+                cleared.gateThresholdDb
+            )
+        }
+        _uiState.update {
+            it.copy(
+                activeScene = it.activeScene.copy(slots = slots, isDirty = true),
+                statusMessage = "Slot ${slotIndex + 1} limpo"
+            )
+        }
+        syncNativeChainAndDsp()
+    }
+
+    /**
+     * Lock-free hot-swap of a variant within the slot's Emulated Panel.
+     * Preserves all 5 knobs, Noise Gate and ACTIVE / TRUE BYPASS state untouched.
+     */
+    fun hotSwapSlotVariant(slotIndex: Int, variant: NamAssetItem) {
+        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
+        val nativeSlot = resolveNativeNamSlot(slotIndex)
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = if (NativeRigBridge.isNativeAvailable()) {
+                NativeRigBridge.loadSlotNamFromFile(nativeSlot, variant.filePath, 48000.0)
+            } else {
+                true
+            }
+            if (loaded) {
+                val slots = _uiState.value.activeScene.slots.toMutableList()
+                val current = slots[slotIndex]
+                slots[slotIndex] = current.copy(
+                    namModelName = variant.name,
+                    namFilePath = variant.filePath,
+                    namModelWeightBadge = variant.modelWeightBadge,
+                    dspKind = null,
+                    namGroupId = variant.groupId,
+                    namGroupTitle = variant.groupTitle,
+                    namVariantLabel = variant.variantLabel
+                )
+                _uiState.update {
+                    it.copy(activeScene = it.activeScene.copy(slots = slots, isDirty = true))
+                }
+            }
+        }
+    }
+
+    private fun pushSceneToNative(scene: RigScene) {
+        if (!NativeRigBridge.isNativeAvailable()) return
+        val io = scene.masterIo
+        NativeRigBridge.setMasterIo(
+            io.inputGainDb, io.outputGainDb,
+            io.inputEqEnabled, io.lowDb, io.midDb, io.highDb
+        )
+        NativeRigBridge.setSlotOrder(
+            scene.routingOrder[0], scene.routingOrder[1],
+            scene.routingOrder[2], scene.routingOrder[3]
+        )
+        scene.slots.forEach { slot ->
+            NativeRigBridge.setSlotConfig(
+                slot.slotIndex,
+                slot.moduleType.nativeValue,
+                slot.bypassState.nativeValue,
+                slot.gateEnabled,
+                slot.gateThresholdDb
+            )
+            KnobIndex.entries.forEach { knob ->
+                NativeRigBridge.setSlotKnob(slot.slotIndex, knob.index, slot.knobValue(knob))
+            }
+            val path = slot.namFilePath
+            if (!path.isNullOrBlank()) {
+                val desiredSize = if (_uiState.value.ecoModeEnabled ||
+                    (_uiState.value.autoEcoProtection && scene.slots.count {
+                        it.bypassState == SlotBypassState.ACTIVE && !it.namFilePath.isNullOrBlank()
+                    } >= 2)
+                ) 0.5f else slot.slimmableSize
+                viewModelScope.launch(Dispatchers.IO) {
+                    NativeRigBridge.setSlotSlimmableSize(slot.slotIndex, desiredSize)
+                    NativeRigBridge.loadSlotNamFromFile(slot.slotIndex, path, 48000.0)
+                }
+            } else {
+                NativeRigBridge.clearSlotNamModel(slot.slotIndex)
+            }
+        }
+        applyAdaptivePolicy()
+        syncNativeChainAndDsp()
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        runCatching { audioManager?.unregisterAudioDeviceCallback(audioDeviceCallback) }
+        CordexAudioService.stop(getApplication())
+        if (NativeRigBridge.isNativeAvailable()) {
+            NativeRigBridge.setRunning(false)
+            NativeRigBridge.stopAudioHost()
+        }
+    }
+}

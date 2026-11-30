@@ -1,0 +1,347 @@
+#include "rig_engine.h"
+#include <algorithm>
+#include <cstring>
+
+namespace tone3000 {
+
+RigEngine::RigEngine() {
+    for (int32_t i = 0; i < MAX_SLOTS; ++i) {
+        routingOrder_[i].store(i, std::memory_order_relaxed);
+        slotWetMix_[i] = 0.0f;
+    }
+    for (int32_t i = 0; i < MAX_CHAIN_NODES; ++i) {
+        unifiedChainOrder_[i].store(i, std::memory_order_relaxed);
+    }
+    unifiedChainLength_.store(MAX_SLOTS, std::memory_order_relaxed);
+}
+
+void RigEngine::prepare(float sampleRate, int32_t maxBlockSize) {
+    sampleRate_ = (sampleRate > 0.0f) ? sampleRate : 48000.0f;
+    maxBlockSize_ = std::max<int32_t>(64, maxBlockSize);
+
+    workBuffer_.assign(static_cast<size_t>(maxBlockSize_), 0.0f);
+    dryBypassBuffer_.assign(static_cast<size_t>(maxBlockSize_), 0.0f);
+    namOutBuffer_.assign(static_cast<size_t>(maxBlockSize_), 0.0f);
+    tunerRingBuffer_.assign(4096u, 0.0f);
+    tunerWritePos_.store(0u, std::memory_order_relaxed);
+
+    chorus_.prepare(sampleRate_);
+    delay_.prepare(sampleRate_);
+    reverb_.prepare(sampleRate_);
+
+    inputTonestack_.reset();
+    for (int32_t i = 0; i < MAX_SLOTS; ++i) {
+        slotEqs_[i].reset();
+        slotGates_[i].reset();
+        const bool isActive = (slots_[i].bypassState.load(std::memory_order_relaxed) ==
+                               static_cast<int32_t>(SlotBypassState::ACTIVE));
+        slotWetMix_[i] = isActive ? 1.0f : 0.0f;
+    }
+    telemetry_.resetMeters();
+}
+
+void RigEngine::processBlock(const float* input, float* output, int32_t numFrames) noexcept {
+    if (!output || numFrames <= 0) return;
+    const int32_t frames = std::min(numFrames, maxBlockSize_);
+
+    // Exclusive Tuner Mode: clean DI input directly to tuner buffer; ZERO slot/NAM/EQ/Gate processing.
+    if (globalIo_.tunerActive.load(std::memory_order_acquire)) {
+        if (!input) {
+            std::memset(output, 0, static_cast<size_t>(numFrames) * sizeof(float));
+            telemetry_.resetMeters();
+            return;
+        }
+
+        const size_t ringSize = tunerRingBuffer_.size();
+        if (ringSize > 0) {
+            uint32_t wp = tunerWritePos_.load(std::memory_order_relaxed);
+            for (int32_t i = 0; i < frames; ++i) {
+                tunerRingBuffer_[wp] = input[i];
+                wp = static_cast<uint32_t>((static_cast<size_t>(wp) + 1u) % ringSize);
+            }
+            tunerWritePos_.store(wp, std::memory_order_release);
+        }
+
+        telemetry_.guitarInDbfs.store(measurePeakDbfs(input, frames), std::memory_order_relaxed);
+        for (int32_t i = 0; i < MAX_SLOTS; ++i) {
+            telemetry_.stageInDbfs[i].store(SILENCE_DBFS, std::memory_order_relaxed);
+            telemetry_.stageOutDbfs[i].store(SILENCE_DBFS, std::memory_order_relaxed);
+        }
+
+        if (globalIo_.tunerMonitorClean.load(std::memory_order_acquire)) {
+            for (int32_t i = 0; i < frames; ++i) {
+                float s = input[i];
+                if (s > 1.0f) s = 1.0f;
+                else if (s < -1.0f) s = -1.0f;
+                output[i] = s;
+            }
+            if (frames < numFrames) {
+                std::memset(output + frames, 0, static_cast<size_t>(numFrames - frames) * sizeof(float));
+            }
+            telemetry_.masterOutDbfs.store(measurePeakDbfs(output, frames), std::memory_order_relaxed);
+        } else {
+            std::memset(output, 0, static_cast<size_t>(numFrames) * sizeof(float));
+            telemetry_.masterOutDbfs.store(SILENCE_DBFS, std::memory_order_relaxed);
+        }
+        return;
+    }
+
+    if (!globalIo_.engineRunning.load(std::memory_order_acquire) || !input) {
+        std::memset(output, 0, static_cast<size_t>(numFrames) * sizeof(float));
+        telemetry_.resetMeters();
+        return;
+    }
+
+    const float masterInLin = dbToLinear(globalIo_.masterInputGainDb.load(std::memory_order_relaxed));
+    for (int32_t i = 0; i < frames; ++i) {
+        const float raw = std::isfinite(input[i]) ? input[i] : 0.0f;
+        workBuffer_[i] = sanitizeDenormal(raw * masterInLin);
+    }
+
+    if (globalIo_.inputEqEnabled.load(std::memory_order_relaxed)) {
+        inputTonestack_.processBlock(
+            workBuffer_.data(), frames, sampleRate_,
+            globalIo_.inputLowDb.load(std::memory_order_relaxed),
+            globalIo_.inputMidDb.load(std::memory_order_relaxed),
+            globalIo_.inputHighDb.load(std::memory_order_relaxed));
+    }
+
+    telemetry_.guitarInDbfs.store(measurePeakDbfs(workBuffer_.data(), frames), std::memory_order_relaxed);
+
+    const int32_t chainLen = unifiedChainLength_.load(std::memory_order_acquire);
+    for (int32_t step = 0; step < chainLen; ++step) {
+        const int32_t nodeId = unifiedChainOrder_[step].load(std::memory_order_acquire);
+        if (nodeId >= 0 && nodeId < MAX_SLOTS) {
+            telemetry_.stageInDbfs[nodeId].store(
+                measurePeakDbfs(workBuffer_.data(), frames), std::memory_order_relaxed);
+            processSingleSlot(nodeId, workBuffer_.data(), frames);
+            telemetry_.stageOutDbfs[nodeId].store(
+                measurePeakDbfs(workBuffer_.data(), frames), std::memory_order_relaxed);
+        } else if (nodeId == NODE_DSP_CHORUS) {
+            chorus_.processBlock(workBuffer_.data(), frames);
+        } else if (nodeId == NODE_DSP_DELAY) {
+            delay_.processBlock(workBuffer_.data(), frames);
+        } else if (nodeId == NODE_DSP_REVERB) {
+            reverb_.processBlock(workBuffer_.data(), frames);
+        }
+    }
+
+    if (microFadeRequested_.exchange(false, std::memory_order_acq_rel)) {
+        microFadeGain_ = 0.0f;
+    }
+    const float fadeStep = 1.0f / std::max(1.0f, 0.007f * sampleRate_); // ~7ms click-free micro-fade
+
+    const float masterOutLin = dbToLinear(globalIo_.masterOutputGainDb.load(std::memory_order_relaxed));
+    constexpr float kSoftKnee = 0.92f;
+    constexpr float kHeadroom = 1.0f - kSoftKnee;
+    for (int32_t i = 0; i < frames; ++i) {
+        if (microFadeGain_ < 1.0f) {
+            microFadeGain_ = std::min(1.0f, microFadeGain_ + fadeStep);
+        }
+        float sample = sanitizeDenormal(workBuffer_[i]) * masterOutLin * microFadeGain_;
+        if (sample > kSoftKnee) {
+            sample = kSoftKnee + kHeadroom * std::tanh((sample - kSoftKnee) / kHeadroom);
+        } else if (sample < -kSoftKnee) {
+            sample = -kSoftKnee + kHeadroom * std::tanh((sample + kSoftKnee) / kHeadroom);
+        }
+        output[i] = sanitizeDenormal(sample);
+    }
+
+    if (frames < numFrames) {
+        std::memset(output + frames, 0, static_cast<size_t>(numFrames - frames) * sizeof(float));
+    }
+
+    telemetry_.masterOutDbfs.store(measurePeakDbfs(output, frames), std::memory_order_relaxed);
+}
+
+void RigEngine::processSingleSlot(int32_t slotIndex, float* buffer, int32_t numFrames) noexcept {
+    SlotControlState& slot = slots_[slotIndex];
+    const auto bypassState = static_cast<SlotBypassState>(
+        slot.bypassState.load(std::memory_order_acquire));
+
+    const float targetMix = (bypassState == SlotBypassState::ACTIVE) ? 1.0f : 0.0f;
+    float currentMix = slotWetMix_[slotIndex];
+
+    // TRUE_BYPASS settled: skip gate, NAM model, EQ, and gain completely.
+    if (targetMix == 0.0f && currentMix <= 0.0001f) {
+        slotWetMix_[slotIndex] = 0.0f;
+        return;
+    }
+
+    const bool inTransition = std::fabs(targetMix - currentMix) > 0.0001f;
+    if (inTransition) {
+        std::memcpy(dryBypassBuffer_.data(), buffer, static_cast<size_t>(numFrames) * sizeof(float));
+    }
+
+    if (slot.gateEnabled.load(std::memory_order_relaxed)) {
+        slotGates_[slotIndex].processBlock(
+            buffer, numFrames, sampleRate_,
+            slot.gateThresholdDb.load(std::memory_order_relaxed));
+    }
+
+    const float preGainLin = dbToLinear(slot.knobs[KNOB_PRE_GAIN].load(std::memory_order_relaxed));
+    for (int32_t i = 0; i < numFrames; ++i) {
+        buffer[i] *= preGainLin;
+    }
+
+    const auto moduleType = static_cast<SlotModuleType>(
+        slot.moduleType.load(std::memory_order_acquire));
+    if (moduleType == SlotModuleType::NAM_AMP) {
+        if (slotNamModels_[slotIndex].processAudio(buffer, namOutBuffer_.data(), numFrames)) {
+            std::memcpy(buffer, namOutBuffer_.data(), static_cast<size_t>(numFrames) * sizeof(float));
+        }
+    }
+
+    if (slot.eqEnabled.load(std::memory_order_relaxed)) {
+        slotEqs_[slotIndex].processBlock(
+            buffer, numFrames, sampleRate_,
+            slot.knobs[KNOB_BASS].load(std::memory_order_relaxed),
+            slot.knobs[KNOB_MID].load(std::memory_order_relaxed),
+            slot.knobs[KNOB_TREBLE].load(std::memory_order_relaxed));
+    }
+
+    const float slotOutLin = dbToLinear(slot.knobs[KNOB_MASTER_LVL].load(std::memory_order_relaxed));
+    for (int32_t i = 0; i < numFrames; ++i) {
+        buffer[i] *= slotOutLin;
+    }
+
+    if (inTransition) {
+        const float step = 1.0f / (0.005f * sampleRate_);
+        for (int32_t i = 0; i < numFrames; ++i) {
+            if (currentMix < targetMix) currentMix = std::min(targetMix, currentMix + step);
+            else if (currentMix > targetMix) currentMix = std::max(targetMix, currentMix - step);
+            buffer[i] = dryBypassBuffer_[i] * (1.0f - currentMix) + buffer[i] * currentMix;
+        }
+        slotWetMix_[slotIndex] = currentMix;
+    }
+}
+
+void RigEngine::setEngineRunning(bool running) noexcept {
+    globalIo_.engineRunning.store(running, std::memory_order_release);
+}
+bool RigEngine::isEngineRunning() const noexcept {
+    return globalIo_.engineRunning.load(std::memory_order_acquire);
+}
+void RigEngine::setTunerMode(bool enabled, bool monitorCleanSignal) noexcept {
+    globalIo_.tunerMonitorClean.store(monitorCleanSignal, std::memory_order_release);
+    globalIo_.tunerActive.store(enabled, std::memory_order_release);
+}
+bool RigEngine::isTunerActive() const noexcept {
+    return globalIo_.tunerActive.load(std::memory_order_acquire);
+}
+void RigEngine::setMasterInputGainDb(float db) noexcept {
+    globalIo_.masterInputGainDb.store(db, std::memory_order_relaxed);
+}
+void RigEngine::setMasterOutputGainDb(float db) noexcept {
+    globalIo_.masterOutputGainDb.store(db, std::memory_order_relaxed);
+}
+void RigEngine::setInputTonestack(bool enabled, float lowDb, float midDb, float highDb) noexcept {
+    globalIo_.inputEqEnabled.store(enabled, std::memory_order_relaxed);
+    globalIo_.inputLowDb.store(lowDb, std::memory_order_relaxed);
+    globalIo_.inputMidDb.store(midDb, std::memory_order_relaxed);
+    globalIo_.inputHighDb.store(highDb, std::memory_order_relaxed);
+}
+void RigEngine::setSlotOrder(int32_t position, int32_t slotIndex) noexcept {
+    if (position >= 0 && position < MAX_SLOTS && slotIndex >= 0 && slotIndex < MAX_SLOTS) {
+        routingOrder_[position].store(slotIndex, std::memory_order_release);
+        unifiedChainOrder_[position].store(slotIndex, std::memory_order_release);
+    }
+}
+void RigEngine::setSlotModuleType(int32_t slotIndex, SlotModuleType type) noexcept {
+    if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
+        slots_[slotIndex].moduleType.store(static_cast<int32_t>(type), std::memory_order_release);
+    }
+}
+void RigEngine::setSlotBypass(int32_t slotIndex, SlotBypassState state) noexcept {
+    if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
+        slots_[slotIndex].bypassState.store(static_cast<int32_t>(state), std::memory_order_release);
+    }
+}
+void RigEngine::setSlotKnob(int32_t slotIndex, int32_t knobIndex, float valueDb) noexcept {
+    if (slotIndex >= 0 && slotIndex < MAX_SLOTS && knobIndex >= 0 && knobIndex < KNOBS_PER_SLOT) {
+        slots_[slotIndex].knobs[knobIndex].store(valueDb, std::memory_order_relaxed);
+    }
+}
+void RigEngine::setSlotGate(int32_t slotIndex, bool enabled, float thresholdDb) noexcept {
+    if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
+        slots_[slotIndex].gateEnabled.store(enabled, std::memory_order_relaxed);
+        slots_[slotIndex].gateThresholdDb.store(thresholdDb, std::memory_order_relaxed);
+    }
+}
+void RigEngine::setSlotEqEnabled(int32_t slotIndex, bool enabled) noexcept {
+    if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
+        slots_[slotIndex].eqEnabled.store(enabled, std::memory_order_relaxed);
+    }
+}
+void RigEngine::setSlotNamModel(int32_t slotIndex, INamModel* newModel) {
+    if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
+        slotNamModels_[slotIndex].swapModel(newModel);
+        if (isEngineRunning()) {
+            triggerMicroFade();
+        }
+    } else {
+        delete newModel;
+    }
+}
+void RigEngine::setSlotSlimmableSize(int32_t slotIndex, float size) {
+    if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
+        slotNamModels_[slotIndex].setSlimmableSize(size);
+    }
+}
+void RigEngine::setGlobalSlimmableSize(float size) {
+    for (int32_t i = 0; i < MAX_SLOTS; ++i) {
+        slotNamModels_[i].setSlimmableSize(size);
+    }
+}
+int32_t RigEngine::countActiveNamSlots() const noexcept {
+    int32_t count = 0;
+    for (int32_t i = 0; i < MAX_SLOTS; ++i) {
+        const bool isActive = (slots_[i].bypassState.load(std::memory_order_acquire) ==
+                               static_cast<int32_t>(SlotBypassState::ACTIVE));
+        const bool isNam = (slots_[i].moduleType.load(std::memory_order_acquire) ==
+                            static_cast<int32_t>(SlotModuleType::NAM_AMP));
+        if (isActive && isNam && slotNamModels_[i].hasActiveModel()) {
+            ++count;
+        }
+    }
+    return count;
+}
+void RigEngine::reclaimRetiredModels() {
+    for (int32_t i = 0; i < MAX_SLOTS; ++i) {
+        slotNamModels_[i].reclaimRetired();
+    }
+}
+
+void RigEngine::setUnifiedChainOrder(const int32_t* nodeIds, int32_t count) noexcept {
+    if (!nodeIds || count <= 0) return;
+    const int32_t n = std::min<int32_t>(count, MAX_CHAIN_NODES);
+    bool changed = (unifiedChainLength_.load(std::memory_order_relaxed) != n);
+    for (int32_t i = 0; i < n; ++i) {
+        if (unifiedChainOrder_[i].load(std::memory_order_relaxed) != nodeIds[i]) {
+            changed = true;
+        }
+        unifiedChainOrder_[i].store(nodeIds[i], std::memory_order_release);
+    }
+    unifiedChainLength_.store(n, std::memory_order_release);
+    if (changed && isEngineRunning()) {
+        triggerMicroFade();
+    }
+}
+
+void RigEngine::setDspChorusParams(bool enabled, float rateHz, float depth, float tone, float mix) noexcept {
+    chorus_.setParams(enabled, rateHz, depth, tone, mix);
+}
+
+void RigEngine::setDspDelayParams(bool enabled, float timeMs, float feedback, float tone, float mix) noexcept {
+    delay_.setParams(enabled, timeMs, feedback, tone, mix);
+}
+
+void RigEngine::setDspReverbParams(bool enabled, float decaySec, float tone, float mix) noexcept {
+    reverb_.setParams(enabled, decaySec, tone, mix);
+}
+
+void RigEngine::triggerMicroFade() noexcept {
+    microFadeRequested_.store(true, std::memory_order_release);
+}
+
+} // namespace tone3000

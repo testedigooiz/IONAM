@@ -1,0 +1,47 @@
+# Gradle & Build Artifacts
+.gradle/
+build/
+**/build/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/.cxx/
+
+# Android Studio & IDEs
+.idea/
+*.iml
+.vscode/
+local.properties
+.externalNativeBuild/
+
+# Native build artifacts
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+*.ninja
+.ninja_*
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+
+# Output Packages
+*.apk
+*.aab
+*.ap_
+
+# OS files
+.DS_Store
+Thumbs.db
+ehthumbs.db
+
+# UI Dumps & Screenshots in root only
+/*.xml
+/*.png
+test_rig_smoke.exe
+
+# Kotlin compiler state
+.kotlin/

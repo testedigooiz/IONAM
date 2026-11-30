@@ -1,0 +1,19 @@
+IONAM — avisos de terceiros e código-fonte correspondente
+
+Este aplicativo inclui código do Eigen sob a Mozilla Public License, versão 2.0.
+O código-fonte correspondente está no arquivo eigen-source.zip. Se você
+recebeu somente o APK, abra-o como um arquivo ZIP e extraia
+assets/third-party/eigen-source.zip. Não é necessário ter conta no GitHub
+nem acesso ao repositório privado. Consulte COPYING.MPL2 dentro do ZIP
+para obter os termos aplicáveis ao código do Eigen.
+
+NAM Core e as partes adaptadas de AudioDSPTools usam a licença MIT.
+O nlohmann/json 3.12.0 usa a licença MIT. O Oboe 1.9.3 usa Apache 2.0.
+As bibliotecas AndroidX, Compose, Kotlin, kotlinx.coroutines, Guava
+ListenableFuture e JetBrains Annotations do build auditado declaram
+Apache 2.0. A lista de módulos resolvidos acompanha este aviso.
+O runtime nativo libc++ vem do Android NDK 27.0.12077973. O aviso LLVM
+da ferramenta acompanha o pacote.
+
+Os textos de licença e os avisos disponibilizados pelas dependências
+acompanham este arquivo. Preserve o pacote ao redistribuir o APK.

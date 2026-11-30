@@ -1,0 +1,88 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+def repositoryRoot = rootProject.projectDir.parentFile
+def vendor = new File(repositoryRoot, "third_party/NeuralAmpModelerCore")
+def eigen = new File(vendor, "Dependencies/eigen")
+
+def eigenSource = tasks.register("archiveEigenSource", Zip) {
+    from(eigen) { into("eigen") }
+    destinationDirectory = layout.buildDirectory.dir("thirdParty")
+    archiveFileName = "eigen-source.zip"
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    doFirst {
+        if (!new File(eigen, "Eigen/Dense").isFile() ||
+            !new File(eigen, "COPYING.MPL2").isFile()) {
+            throw new GradleException("Código correspondente ou licença do Eigen ausente.")
+        }
+    }
+}
+
+def configureNotices = { String variant ->
+    def capitalized = variant.capitalize()
+    def noticeAssets = layout.buildDirectory.dir("generated/thirdPartyAssets/${variant}")
+    def noticeFolder = noticeAssets.map { it.dir("third-party") }
+    def runtimeArtifacts = providers.provider { configurations.getByName("${variant}RuntimeClasspath").incoming.artifacts }
+    def notices = tasks.register("prepare${capitalized}ThirdPartyNotices", Sync) {
+        into(noticeFolder)
+        from("distribution-notices")
+        from(eigenSource)
+        from(vendor) {
+            include("LICENSE", "NOTICE-AudioDSPTools")
+            into("NAM-Core")
+        }
+        from(new File(vendor, "Dependencies/nlohmann/LICENSE.MIT")) { into("nlohmann-json") }
+        from(eigen) {
+            include("LICENSE", "COPYING.*")
+            into("Eigen")
+        }
+        from(new File(repositoryRoot, "third_party/Oboe/LICENSE")) { into("Oboe") }
+        from(new File(repositoryRoot, "third_party/Android-NDK/NOTICE-LLVM")) { into("Android-NDK") }
+
+        // Keep original notices from the Android runtime artifacts where present.
+        inputs.files(runtimeArtifacts.map { it.artifactFiles })
+        doLast {
+            runtimeArtifacts.get().artifacts.findAll { it.file.name ==~ /(?i).+\.(jar|aar)/ }.each { artifact ->
+                def prefix = artifact.id.componentIdentifier.displayName.replaceAll(/[^A-Za-z0-9._-]+/, "_")
+                project.copy {
+                    from(project.zipTree(artifact.file)) {
+                        include { element ->
+                            !element.directory && element.name ==~ /(?i)(license|notice|copying)([._-].*)?/
+                        }
+                    }
+                    into(new File(destinationDir, "Android-runtime/" + prefix))
+                }
+            }
+            def coordinates = runtimeArtifacts.get().artifacts.collect { it.id.componentIdentifier }
+                .findAll { it instanceof ModuleComponentIdentifier }
+                .collect { "${it.group}:${it.module}:${it.version}" }
+                .unique().sort()
+            new File(destinationDir, "Android-runtime-modules.txt").setText(coordinates.join("\n") + "\n", "UTF-8")
+        }
+    }
+
+    android.sourceSets.getByName(variant).assets.srcDir(noticeAssets)
+    tasks.matching { it.name == "pre${capitalized}Build" }.configureEach { dependsOn(notices) }
+    return [task: notices, directory: noticeFolder]
+}
+
+def debugNotices = configureNotices("debug")
+configureNotices("release")
+
+tasks.register("packageDebugDistribution", Zip) {
+    dependsOn("assembleDebug", debugNotices.task)
+    doFirst {
+        if (!layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile.isFile()) {
+            throw new GradleException("APK debug ausente no pacote.")
+        }
+    }
+    from(layout.buildDirectory.dir("outputs/apk/debug")) {
+        include("app-debug.apk")
+        rename { "ionam-debug.apk" }
+    }
+    from(debugNotices.directory)
+    destinationDirectory = layout.buildDirectory.dir("outputs/distribution")
+    archiveFileName = "ionam-debug-distribution.zip"
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}

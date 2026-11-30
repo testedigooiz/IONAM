@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TONE3000 NAM — Studio Hardware UI/UX v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;600&family=Roboto+Mono:wght@400;500;600&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --stage: #07080b;
+    --chassis: #0e1015;
+    --surface: #151820;
+    --surface-2: #1c212d;
+    --inset: #0a0c10;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-hi: rgba(255, 255, 255, 0.16);
+    --ink: #f4f6fa;
+    --ink-2: #b8c2d4;
+    --ink-3: #8a95ab;
+
+    /* Obsidian Hardware HUD v1 vibrant typology palette (contained, no outer bleed) */
+    --c-live: #00e68a;
+    --c-standby: #ff8a2a;
+    --c-pedal: #ff8a2a;
+    --c-head: #ff4d6d;
+    --c-cab: #22d3ee;
+    --c-rig: #00e68a;
+    --c-gold: #fbbf24;
+
+    --font-ui: "Roboto", system-ui, -apple-system, sans-serif;
+    --font-mono: "Roboto Mono", "Roboto Condensed", monospace;
+  }
+
+  /* Studio Frosted Glass Light Theme (Airy, Translucent, Crisp Typography) */
+  .device.light {
+    background: linear-gradient(155deg, #d9e0ea 0%, #c4cedc 100%);
+    border-color: rgba(255,255,255,0.75);
+  }
+  .device.light .screen {
+    --chassis: #eef2f7;
+    --surface: rgba(255, 255, 255, 0.62);
+    --surface-2: rgba(255, 255, 255, 0.84);
+    --inset: rgba(226, 233, 243, 0.65);
+    --line: rgba(15, 23, 42, 0.10);
+    --line-hi: rgba(15, 23, 42, 0.20);
+    --ink: #111827;
+    --ink-2: #4b5563;
+    --ink-3: #6b7280;
+    --c-live: #059669;
+    --c-standby: #d97706;
+    --c-pedal: #ea580c;
+    --c-head: #e11d48;
+    --c-cab: #0284c7;
+    --c-rig: #059669;
+    --c-gold: #b45309;
+    background:
+      radial-gradient(420px 320px at 15% 10%, rgba(2, 132, 199, 0.10), transparent 60%),
+      radial-gradient(380px 300px at 88% 85%, rgba(234, 88, 12, 0.08), transparent 60%),
+      linear-gradient(180deg, #f3f6fb 0%, #e4ebf4 100%);
+    color: var(--ink);
+  }
+  .device.light .status-strip {
+    background: rgba(255, 255, 255, 0.68);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    color: var(--ink);
+  }
+  .device.light .status-strip .brand-tag,
+  .device.light .status-strip .strip-metrics b { color: var(--ink); font-weight: 600; }
+  .device.light .status-strip .strip-metrics { color: var(--ink-2); }
+  .device.light .nav {
+    background: rgba(255, 255, 255, 0.66);
+    backdrop-filter: blur(14px);
+    border-color: rgba(15, 23, 42, 0.08);
+  }
+  .device.light .nav-btn { color: var(--ink-3); font-weight: 600; }
+  .device.light .nav-btn.active {
+    background: rgba(255, 255, 255, 0.92);
+    border-color: rgba(15, 23, 42, 0.14);
+    color: var(--ink);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+  .device.light .panel,
+  .device.light .slot-card,
+  .device.light .engine-hero,
+  .device.light .shortcut-btn,
+  .device.light .pack-item {
+    background: rgba(255, 255, 255, 0.64);
+    backdrop-filter: blur(12px);
+    border-color: rgba(255, 255, 255, 0.85);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 4px 14px rgba(15,23,42,0.06);
+    color: var(--ink);
+  }
+  .device.light .slot-card.selected {
+    background: rgba(255, 255, 255, 0.88);
+    border-color: var(--slot-c, #0284c7);
+  }
+  .device.light .kpi {
+    background: rgba(255, 255, 255, 0.72);
+    border-color: rgba(15, 23, 42, 0.09);
+    color: var(--ink);
+  }
+  .device.light .kpi .k { color: var(--ink-3); }
+  .device.light .dial {
+    background: conic-gradient(from 225deg, var(--dial-c, var(--c-cab)) 0deg var(--deg, 135deg), rgba(15,23,42,0.12) var(--deg, 135deg) 270deg, transparent 270deg);
+    box-shadow: 0 2px 8px rgba(15,23,42,0.10);
+  }
+  .device.light .dial::before {
+    background: radial-gradient(circle at 35% 30%, #ffffff 0%, #edf2f7 65%, #dbe3ee 100%);
+    border-color: rgba(15,23,42,0.16);
+  }
+  .device.light .dial::after { background: #1e293b; }
+  .device.light .btn-live { background: rgba(5, 150, 105, 0.14); border-color: rgba(5, 150, 105, 0.45); color: #065f46; }
+  .device.light .btn-standby { background: rgba(217, 119, 6, 0.14); border-color: rgba(217, 119, 6, 0.45); color: #92400e; }
+
+  /* Lighter, more legible typography across both themes */
+  .slot-title, .shortcut-btn .t, .scene-row b { font-weight: 600; letter-spacing: 0.15px; }
+  .panel-title, .slot-hd, .shortcut-btn .k, .bypass-tag { font-weight: 600; letter-spacing: 0.9px; }
+  .kpi .v { font-weight: 700; letter-spacing: 0.3px; }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--stage);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 14px 36px;
+    gap: 14px;
+  }
+
+  /* Preview controls */
+  .preview-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    padding: 6px 12px;
+    border-radius: 10px;
+  }
+  .preview-bar span {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-2);
+    padding-right: 8px;
+    border-right: 1px solid var(--line);
+  }
+  .mode-btn {
+    background: var(--inset);
+    border: 1px solid var(--line);
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .mode-btn.active {
+    background: var(--surface-2);
+    border-color: var(--ink-2);
+    color: var(--ink);
+  }
+
+  /* Device Chassis */
+  .device {
+    background: #1b1e26;
+    padding: 8px;
+    border-radius: 26px;
+    border: 1px solid #2f3545;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    transition: width .28s ease, height .28s ease;
+  }
+  .device.portrait { width: 394px; height: 820px; }
+  .device.landscape { width: 920px; max-width: 96vw; height: 470px; }
+
+  .screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 19px;
+    background:
+      repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 3px),
+      linear-gradient(180deg, #14171f 0%, #0d0f14 100%);
+    border: 1px solid #2d3342;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Global Hardware Status Strip */
+  .status-strip {
+    height: 42px;
+    background: linear-gradient(180deg, #1a1e28 0%, #101319 100%);
+    border-bottom: 1px solid #2f3646;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.07);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .brand-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .led {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--c-standby);
+    display: inline-block;
+  }
+  .led.live { background: var(--c-live); }
+  .strip-metrics {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-2);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .strip-metrics b { color: var(--ink); }
+
+  /* Body (Portrait = column, Landscape = row with left rail) */
+  .shell {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .device.landscape .shell { flex-direction: row; }
+
+  .nav {
+    order: 2;
+    height: 54px;
+    background: var(--inset);
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    flex-shrink: 0;
+  }
+  .device.landscape .nav {
+    order: 0;
+    width: 72px;
+    height: auto;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    border-top: none;
+    border-right: 1px solid var(--line);
+    padding: 8px 6px;
+  }
+  .nav-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+    min-width: 58px;
+  }
+  .nav-btn svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.9; }
+  .nav-btn.active {
+    background: var(--surface);
+    border-color: var(--line-hi);
+    color: var(--ink);
+  }
+
+  .view {
+    order: 1;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .view.hidden { display: none; }
+  .view::-webkit-scrollbar { width: 4px; }
+  .view::-webkit-scrollbar-thumb { background: var(--line-hi); border-radius: 3px; }
+
+  /* Reusable hardware panels (machined depth, zero outer bleed) */
+  .panel {
+    background: linear-gradient(180deg, #1d212b 0%, #14171f 100%);
+    border: 1px solid #2f3545;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 4px 10px rgba(0,0,0,0.35);
+    border-radius: 10px;
+    padding: 10px 12px;
+    overflow: hidden;
+  }
+  .panel-title {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.9px;
+    color: var(--ink-3);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* === TAB 1: INÍCIO (HUD Principal) === */
+  .home-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .device.landscape .home-grid {
+    grid-template-columns: 1.1fr 1fr;
+    align-items: start;
+  }
+  .engine-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: linear-gradient(180deg, #212633 0%, #151922 100%);
+    border: 1.5px solid var(--c-live);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.07), 0 4px 10px rgba(0,0,0,0.38);
+    border-radius: 10px;
+    padding: 12px;
+    overflow: hidden;
+  }
+  .engine-hero.standby { border-color: var(--c-standby); }
+  .engine-state {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .engine-state .st {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .engine-state .sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-2);
+  }
+  .btn {
+    background: var(--surface-2);
+    border: 1px solid var(--line-hi);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 8px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  .btn:hover { border-color: var(--ink-2); }
+  .btn-live { background: #163322; border-color: var(--c-live); color: #d8fbe5; }
+  .btn-standby { background: #332410; border-color: var(--c-standby); color: #fde6c4; }
+
+  .shortcuts {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .shortcut-btn {
+    background: linear-gradient(180deg, #212633 0%, #151922 100%);
+    border: 1px solid #303748;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 3px 8px rgba(0,0,0,0.32);
+    border-radius: 9px;
+    padding: 10px;
+    text-align: left;
+    cursor: pointer;
+    color: var(--ink);
+    overflow: hidden;
+    transition: transform .14s ease, border-color .14s ease;
+  }
+  .shortcut-btn:hover { border-color: var(--sc-c, var(--c-cab)); transform: translateY(-1px); }
+  .shortcut-btn .k { font-family: var(--font-mono); font-size: 9px; font-weight: 800; color: var(--sc-c, var(--c-cab)); letter-spacing: 0.7px; display: block; margin-bottom: 3px; }
+  .shortcut-btn .t { font-size: 12px; font-weight: 800; display: block; }
+  .shortcut-btn .s { font-family: var(--font-mono); font-size: 10px; color: var(--ink-2); margin-top: 2px; display: block; }
+
+  .scene-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    background: var(--inset);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    margin-bottom: 6px;
+    cursor: pointer;
+  }
+  .scene-row:last-child { margin-bottom: 0; }
+  .scene-row:hover { border-color: var(--line-hi); }
+  .scene-row b { font-size: 12px; }
+  .scene-row small { font-family: var(--font-mono); font-size: 10px; color: var(--ink-2); }
+
+  /* === TAB 2: CENAS / RIG === */
+  .scene-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .scene-input {
+    flex: 1;
+    min-width: 0;
+    background: var(--inset);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 10px;
+    border-radius: 7px;
+  }
+  .rig-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .chain-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .device.landscape .chain-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .slot-card {
+    background: linear-gradient(180deg, #212633 0%, #151922 100%);
+    border: 1.5px solid #303748;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 2px 6px rgba(0,0,0,0.32);
+    border-radius: 10px;
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    cursor: pointer;
+    overflow: hidden;
+    transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+  }
+  .slot-card.selected {
+    background: linear-gradient(180deg, #282f40 0%, #1a202c 100%);
+    border: 1.5px solid var(--slot-c, var(--ink));
+    transform: translateY(-2px);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 7px 14px rgba(0,0,0,0.48);
+  }
+  .slot-card.bypassed { opacity: 0.6; }
+  .slot-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 800;
+    color: var(--slot-c, var(--ink-2));
+  }
+  .slot-actions { display: flex; gap: 4px; }
+  .mini-btn {
+    background: var(--inset);
+    border: 1px solid var(--line);
+    color: var(--ink-2);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .mini-btn:hover { color: var(--ink); border-color: var(--line-hi); }
+  .slot-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot-sub { font-family: var(--font-mono); font-size: 10px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot-ft {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 5px;
+    border-top: 1px solid var(--line);
+  }
+  .bypass-tag {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--line-hi);
+    background: var(--inset);
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .slot-card.active .bypass-tag {
+    border-color: var(--slot-c);
+    color: var(--slot-c);
+  }
+
+  /* Inspector + Master I/O */
+  .rig-bottom {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .device.landscape .rig-bottom {
+    grid-template-columns: 1.45fr 1fr;
+  }
+  .knobs-5 {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .knob {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .knob label { font-family: var(--font-mono); font-size: 9px; color: var(--ink-2); }
+  .dial {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: conic-gradient(from 225deg, var(--dial-c, var(--c-cab)) 0deg var(--deg, 135deg), #242a38 var(--deg, 135deg) 270deg, transparent 270deg);
+    padding: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.45);
+  }
+  .dial::before {
+    content: "";
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #3d4558 0%, #1c202b 60%, #10131a 100%);
+    border: 1px solid rgba(255,255,255,0.14);
+  }
+  .dial::after {
+    content: "";
+    position: absolute;
+    width: 2.5px;
+    height: 12px;
+    background: #ffffff;
+    border-radius: 2px;
+    top: 7px;
+    left: 50%;
+    transform-origin: center 16px;
+    transform: translateX(-50%) rotate(var(--ang, 0deg));
+  }
+  .dial { position: relative; }
+  .knob span { font-family: var(--font-mono); font-size: 9px; color: var(--ink-3); }
+
+  /* === TAB 3: ACERVO === */
+  .pack-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 9px 10px;
+  }
+
+  /* === TAB 4: MONITOR (Full Real-Time Telemetry) === */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .kpi {
+    background: var(--inset);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 9px 10px;
+  }
+  .kpi .k { font-family: var(--font-mono); font-size: 9px; color: var(--ink-3); }
+  .kpi .v { font-family: var(--font-mono); font-size: 18px; font-weight: 800; margin-top: 3px; }
+  .meter-row {
+    display: grid;
+    grid-template-columns: 82px 1fr 56px;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    margin-bottom: 6px;
+  }
+  .meter-track {
+    height: 8px;
+    background: var(--inset);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .meter-fill {
+    height: 100%;
+    background: var(--c-live);
+  }
+
+  /* Crisp, light-weight typography override for Light Glass mode (avoids heavy Windows ClearType bold) */
+  .device.light,
+  .device.light * {
+    -webkit-font-smoothing: antialiased;
+    font-weight: 400 !important;
+  }
+  .device.light .slot-title,
+  .device.light .shortcut-btn .t,
+  .device.light .scene-row b,
+  .device.light .engine-state .st,
+  .device.light .kpi .v,
+  .device.light .btn {
+    font-weight: 500 !important;
+    letter-spacing: 0.2px;
+  }
+</style>
+</head>
+<body>
+
+  <div class="preview-bar">
+    <span>TONE3000 // OBSIDIAN HUD</span>
+    <button class="mode-btn active" id="mPort" onclick="setMode('portrait')">VERTICAL</button>
+    <button class="mode-btn" id="mLand" onclick="setMode('landscape')">HORIZONTAL</button>
+    <button class="mode-btn active" id="tDark" onclick="setTheme('dark')">ESCURO</button>
+    <button class="mode-btn" id="tLight" onclick="setTheme('light')">CLARO</button>
+  </div>
+
+  <div class="device portrait" id="device">
+    <div class="screen">
+
+      <!-- TOP HARDWARE STATUS STRIP -->
+      <header class="status-strip">
+        <div class="brand-tag">
+          <i class="led live" id="topLed"></i>
+          <span>TONE3000 NAM</span>
+        </div>
+        <div class="strip-metrics">
+          <span>48kHz / 240f</span>
+          <span>DSP <b id="topDsp">33%</b></span>
+          <span><b>8.7ms</b></span>
+        </div>
+      </header>
+
+      <div class="shell">
+        <!-- NAVIGATION -->
+        <nav class="nav">
+          <button class="nav-btn active" data-t="inicio" onclick="openTab('inicio')">
+            <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            <span>INÍCIO</span>
+          </button>
+          <button class="nav-btn" data-t="cenas" onclick="openTab('cenas')">
+            <svg viewBox="0 0 24 24"><rect x="3" y="5" width="7" height="14" rx="1.5"/><rect x="14" y="5" width="7" height="14" rx="1.5"/></svg>
+            <span>CENAS</span>
+          </button>
+          <button class="nav-btn" data-t="acervo" onclick="openTab('acervo')">
+            <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h11"/></svg>
+            <span>ACERVO</span>
+          </button>
+          <button class="nav-btn" data-t="monitor" onclick="openTab('monitor')">
+            <svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+            <span>MONITOR</span>
+          </button>
+        </nav>
+
+        <!-- TAB 1: INÍCIO (HUD PRINCIPAL) -->
+        <section class="view" id="view-inicio">
+          <div class="home-grid">
+            <div style="display:flex;flex-direction:column;gap:10px">
+              <div class="engine-hero" id="engineHero">
+                <div class="engine-state">
+                  <div class="st"><i class="led live" id="heroLed"></i><span id="heroText">MOTOR LIVE</span></div>
+                  <div class="sub">Oboe MMAP Exclusive • ADPF Ativo • 0 xRuns</div>
+                </div>
+                <button class="btn btn-live" id="engineBtn" onclick="toggleEngine()">STANDBY</button>
+              </div>
+
+              <div class="panel">
+                <div class="panel-title"><span>ATALHOS RÁPIDOS</span><span>STUDIO RACK</span></div>
+                <div class="shortcuts">
+                  <button class="shortcut-btn" style="--sc-c:var(--c-rig)" onclick="createBlankScene()">
+                    <span class="k">RIG BUILDER</span>
+                    <span class="t">+ Nova Cena Zerada</span>
+                    <span class="s">4 slots limpos em bypass</span>
+                  </button>
+                  <button class="shortcut-btn" style="--sc-c:var(--c-cab)" onclick="openTab('acervo')">
+                    <span class="k">BIBLIOTECA</span>
+                    <span class="t">Acervo Neural</span>
+                    <span class="s">55 packs • 1.161 .nam</span>
+                  </button>
+                  <button class="shortcut-btn" style="--sc-c:var(--c-pedal)" onclick="alert('Afinador Cromático DI (4096-sample Dual-Window YIN)')">
+                    <span class="k">UTILITÁRIO DI</span>
+                    <span class="t">Afinador Cromático</span>
+                    <span class="s">Bypass automático • A440</span>
+                  </button>
+                  <button class="shortcut-btn" style="--sc-c:var(--c-head)" onclick="alert('Metrônomo Sample-Accurate • 40–240 BPM + Tap Tempo')">
+                    <span class="k">ESTÚDIO</span>
+                    <span class="t">Metrônomo</span>
+                    <span class="s">120 BPM • 4/4 • Tap Tempo</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-title"><span>MINHAS CENAS SALVAS</span><span id="sceneCount">2 CENAS</span></div>
+              <div id="savedScenesList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: CENAS / RIG -->
+        <section class="view hidden" id="view-cenas">
+          <div class="scene-toolbar">
+            <input class="scene-input" id="sceneNameInput" value="Twin Crunch + BD-2w" />
+            <button class="btn" onclick="createBlankScene()">+ Nova</button>
+            <button class="btn btn-live" onclick="saveCurrentScene()">Salvar</button>
+          </div>
+
+          <div class="rig-layout">
+            <div class="chain-grid" id="chainGrid"></div>
+
+            <div class="rig-bottom">
+              <!-- Selected Slot Live Editor -->
+              <div class="panel" id="slotEditor"></div>
+
+              <!-- Global Master I/O + Tonestack -->
+              <div class="panel">
+                <div class="panel-title">
+                  <span>MASTER I/O + TONESTACK GLOBAL</span>
+                  <button class="mini-btn" id="eqBtn" onclick="toggleGlobalEq()">EQ ON</button>
+                </div>
+                <div class="knobs-5">
+                  <div class="knob"><label>IN</label><div class="dial" style="--ang:0deg"></div><span>+0.0 dB</span></div>
+                  <div class="knob"><label>LOW</label><div class="dial" style="--ang:12deg"></div><span>+1.0 dB</span></div>
+                  <div class="knob"><label>MID</label><div class="dial" style="--ang:-10deg"></div><span>-0.8 dB</span></div>
+                  <div class="knob"><label>HIGH</label><div class="dial" style="--ang:18deg"></div><span>+1.5 dB</span></div>
+                  <div class="knob"><label>OUT</label><div class="dial" style="--ang:0deg"></div><span>+0.0 dB</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: ACERVO -->
+        <section class="view hidden" id="view-acervo">
+          <div class="panel" style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div style="font-size:13px;font-weight:800">ACERVO NEURAL</div>
+              <div style="font-family:var(--font-mono);font-size:10px;color:var(--ink-2)">55 equipamentos • 1.161 capturas .nam</div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button class="btn">Pasta</button>
+              <button class="btn btn-live">Importar .nam</button>
+            </div>
+          </div>
+          <div class="pack-item" style="--slot-c:var(--c-pedal)">
+            <div>
+              <div style="font-family:var(--font-mono);font-size:9px;color:var(--c-pedal);font-weight:800">PEDAL • 180 CAPTURAS • 4 ★</div>
+              <div style="font-size:13px;font-weight:700">Blues Driver BD-2w Waza Craft</div>
+            </div>
+            <div class="slot-actions">
+              <button class="mini-btn" onclick="assignDemo(0,'PEDAL','Blues Driver BD-2w')">S1</button>
+              <button class="mini-btn" onclick="assignDemo(1,'PEDAL','Blues Driver BD-2w')">S2</button>
+            </div>
+          </div>
+          <div class="pack-item" style="--slot-c:var(--c-head)">
+            <div>
+              <div style="font-family:var(--font-mono);font-size:9px;color:var(--c-head);font-weight:800">HEAD • 162 CAPTURAS • 3 ★</div>
+              <div style="font-size:13px;font-weight:700">BadCat Lynx</div>
+            </div>
+            <div class="slot-actions">
+              <button class="mini-btn" onclick="assignDemo(1,'HEAD','BadCat Lynx')">S2</button>
+              <button class="mini-btn" onclick="assignDemo(2,'HEAD','BadCat Lynx')">S3</button>
+            </div>
+          </div>
+          <div class="pack-item" style="--slot-c:var(--c-cab)">
+            <div>
+              <div style="font-family:var(--font-mono);font-size:9px;color:var(--c-cab);font-weight:800">CAB • 5 CAPTURAS</div>
+              <div style="font-size:13px;font-weight:700">1968 Fender Bassman 2x12</div>
+            </div>
+            <div class="slot-actions">
+              <button class="mini-btn" onclick="assignDemo(2,'CAB','Bassman 2x12 Cab')">S3</button>
+              <button class="mini-btn" onclick="assignDemo(3,'CAB','Bassman 2x12 Cab')">S4</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: MONITOR (TODOS OS PARÂMETROS EM TEMPO REAL) -->
+        <section class="view hidden" id="view-monitor">
+          <div class="kpi-row">
+            <div class="kpi"><div class="k">LATÊNCIA</div><div class="v" style="color:var(--c-live)">8.68 ms</div></div>
+            <div class="kpi"><div class="k">CARGA DSP</div><div class="v" style="color:var(--c-cab)">33.1 %</div></div>
+            <div class="kpi"><div class="k">XRUNS</div><div class="v" style="color:var(--ink)">0</div></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title"><span>MEDIDORES EM TEMPO REAL (dBFS)</span><span>48 kHz • BURST 240</span></div>
+            <div class="meter-row"><span>GUITAR IN</span><div class="meter-track"><div class="meter-fill" style="width:68%"></div></div><span>-14.2 dB</span></div>
+            <div class="meter-row"><span>SLOT 1 OUT</span><div class="meter-track"><div class="meter-fill" style="width:74%;background:var(--c-pedal)"></div></div><span>-11.8 dB</span></div>
+            <div class="meter-row"><span>SLOT 2 OUT</span><div class="meter-track"><div class="meter-fill" style="width:79%;background:var(--c-head)"></div></div><span>-9.4 dB</span></div>
+            <div class="meter-row"><span>SLOT 3 OUT</span><div class="meter-track"><div class="meter-fill" style="width:72%;background:var(--c-cab)"></div></div><span>-12.1 dB</span></div>
+            <div class="meter-row"><span>SLOT 4 OUT</span><div class="meter-track"><div class="meter-fill" style="width:4%;background:var(--ink-3)"></div></div><span>-96.0 dB</span></div>
+            <div class="meter-row" style="margin-bottom:0"><span>MASTER OUT</span><div class="meter-track"><div class="meter-fill" style="width:75%"></div></div><span>-10.5 dB</span></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-title"><span>TRANSPORTE &amp; ENGINE NATIVA</span><span>ARM64 NEON</span></div>
+            <div style="font-family:var(--font-mono);font-size:10px;color:var(--ink-2);line-height:1.7">
+              • Audio Host: Oboe AAudio MMAP Full-Duplex (Exclusive)<br>
+              • Output Buffer: 480 frames (2x Adaptativo) • ADPF: Ativo<br>
+              • Neural Core: NAM 0.7.0 (SlimmableContainer / WaveNet / LSTM)<br>
+              • Auto-Eco Protection: Ativo (2+ slots ou DSP &gt; 80%)
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+<script>
+  var engineLive = true;
+  var globalEq = true;
+  var selectedSlot = 0;
+  var pickerStep = 1; // 1 = Tipo, 2 = Equipamento, 3 = Variacao
+  var pickerType = null;
+  var pickerEquip = null;
+
+  var catalog = {
+    PEDAL: [
+      { name: "Blues Driver BD-2w", count: 180, variants: ["★ Gain 2 • Clean Boost", "★ Gain 5 • Edge Crunch", "Gain 8 • Drive", "Gain 10 • Saturation"] },
+      { name: "ProCo Rat 2", count: 24, variants: ["★ Dist 3 • Crunch", "Dist 6 • Classic Rock", "Dist 9 • Fuzz Edge"] },
+      { name: "Darkglass Alpha Omega", count: 56, variants: ["★ Alpha Clean", "Omega Modern Drive", "Blend 50/50"] }
+    ],
+    HEAD: [
+      { name: "1973 Fender Twin", count: 4, variants: ["★ Normal 555 DI", "Normal 676 DI", "Vibrato Bright", "Vibrato Edge"] },
+      { name: "BadCat Lynx", count: 162, variants: ["★ Ch1 Clean", "Ch2 Crunch", "Ch2 High Gain Lead"] },
+      { name: "Fender Bassman 50", count: 144, variants: ["★ Normal Vol 4", "Bass Ch Vol 6", "Jumped Vol 8"] }
+    ],
+    CAB: [
+      { name: "1968 Bassman 2x12", count: 5, variants: ["★ SM57 Cap Edge", "MD421 Center", "Blend 57+421"] },
+      { name: "Vox 2x12 Creambacks", count: 1, variants: ["MD421 + 441 Blend"] }
+    ],
+    RIG: [
+      { name: "1964 VOX AC30 A2", count: 1, variants: ["★ Edge of Breakup A2"] },
+      { name: "Mesa 90s Dual Rectifier", count: 2, variants: ["★ Red Modern Full Rig", "Orange Vintage Full Rig"] }
+    ]
+  };
+
+  var colorMap = {
+    PEDAL: "var(--c-pedal)",
+    HEAD: "var(--c-head)",
+    CAB: "var(--c-cab)",
+    RIG: "var(--c-rig)",
+    VAZIO: "var(--line-hi)"
+  };
+
+  var slots = [
+    { type: "PEDAL", name: "Blues Driver BD-2w", variants: ["★ Gain 2 • Clean Boost", "★ Gain 5 • Edge Crunch", "Gain 8 • Drive", "Gain 10 • Saturation"], vIdx: 1, active: true, eco: "FULL", gate: false, fav: true },
+    { type: "HEAD", name: "1973 Fender Twin", variants: ["★ Normal 555 DI", "Normal 676 DI", "Vibrato Bright", "Vibrato Edge"], vIdx: 0, active: true, eco: "LITE", gate: true, fav: true },
+    { type: "CAB", name: "Bassman 2x12 Cab", variants: ["★ SM57 Cap Edge", "MD421 Center", "Blend 57+421"], vIdx: 0, active: true, eco: "LITE", gate: false, fav: false },
+    { type: "VAZIO", name: "Slot 4 (Vazio)", variants: ["Sem captura"], vIdx: 0, active: false, eco: "LITE", gate: false, fav: false }
+  ];
+
+  var savedScenes = [
+    { name: "Twin Crunch + BD-2w", summary: "3 slots ativos • LITE" },
+    { name: "Clean Jazz Chorus", summary: "2 slots ativos • FULL" }
+  ];
+
+  var curOrientation = "portrait";
+  var curTheme = "dark";
+
+  function applyDeviceClasses() {
+    document.getElementById("device").className = "device " + curOrientation + (curTheme === "light" ? " light" : "");
+  }
+
+  function setMode(m) {
+    curOrientation = m;
+    applyDeviceClasses();
+    document.getElementById("mPort").className = "mode-btn" + (m === "portrait" ? " active" : "");
+    document.getElementById("mLand").className = "mode-btn" + (m === "landscape" ? " active" : "");
+  }
+
+  function setTheme(th) {
+    curTheme = th;
+    applyDeviceClasses();
+    document.getElementById("tDark").className = "mode-btn" + (th === "dark" ? " active" : "");
+    document.getElementById("tLight").className = "mode-btn" + (th === "light" ? " active" : "");
+  }
+
+  function openTab(t) {
+    var tabs = ["inicio", "cenas", "acervo", "monitor"];
+    for (var i = 0; i < tabs.length; i++) {
+      var el = document.getElementById("view-" + tabs[i]);
+      el.className = "view" + (tabs[i] === t ? "" : " hidden");
+    }
+    var btns = document.querySelectorAll(".nav-btn");
+    for (var j = 0; j < btns.length; j++) {
+      var active = btns[j].getAttribute("data-t") === t;
+      btns[j].className = "nav-btn" + (active ? " active" : "");
+    }
+  }
+
+  function toggleEngine() {
+    engineLive = !engineLive;
+    document.getElementById("topLed").className = "led" + (engineLive ? " live" : "");
+    document.getElementById("heroLed").className = "led" + (engineLive ? " live" : "");
+    document.getElementById("engineHero").className = "engine-hero" + (engineLive ? "" : " standby");
+    document.getElementById("heroText").textContent = engineLive ? "MOTOR LIVE" : "STANDBY (SILENCIOSO)";
+    var b = document.getElementById("engineBtn");
+    b.textContent = engineLive ? "STANDBY" : "ATIVAR LIVE";
+    b.className = "btn " + (engineLive ? "btn-live" : "btn-standby");
+  }
+
+  function createBlankScene() {
+    document.getElementById("sceneNameInput").value = "Nova Cena Zerada";
+    slots = [
+      { type: "VAZIO", name: "Slot 1 (Vazio)", variants: ["Toque para carregar"], vIdx: 0, active: false, eco: "FULL", gate: false, fav: false },
+      { type: "VAZIO", name: "Slot 2 (Vazio)", variants: ["Toque para carregar"], vIdx: 0, active: false, eco: "FULL", gate: false, fav: false },
+      { type: "VAZIO", name: "Slot 3 (Vazio)", variants: ["Toque para carregar"], vIdx: 0, active: false, eco: "FULL", gate: false, fav: false },
+      { type: "VAZIO", name: "Slot 4 (Vazio)", variants: ["Toque para carregar"], vIdx: 0, active: false, eco: "FULL", gate: false, fav: false }
+    ];
+    selectedSlot = 0;
+    pickerStep = 1;
+    renderAll();
+    openTab("cenas");
+  }
+
+  function saveCurrentScene() {
+    var name = document.getElementById("sceneNameInput").value || "Cena Sem Nome";
+    var act = 0;
+    for (var i = 0; i < slots.length; i++) if (slots[i].active) act++;
+    savedScenes.unshift({ name: name, summary: act + " slot(s) ativo(s)" });
+    renderScenes();
+  }
+
+  function moveSlot(idx, dir) {
+    var target = idx + dir;
+    if (target < 0 || target >= slots.length) return;
+    var tmp = slots[idx];
+    slots[idx] = slots[target];
+    slots[target] = tmp;
+    selectedSlot = target;
+    renderAll();
+  }
+
+  function clearSlot(idx) {
+    slots[idx] = { type: "VAZIO", name: "Slot " + (idx + 1) + " (Vazio)", variants: ["Toque para carregar"], vIdx: 0, active: false, eco: "FULL", gate: false, fav: false };
+    selectedSlot = idx;
+    pickerStep = 1;
+    pickerType = null;
+    pickerEquip = null;
+    renderAll();
+  }
+
+  function toggleBypass(idx) {
+    slots[idx].active = !slots[idx].active;
+    renderAll();
+  }
+
+  function toggleEco(idx) {
+    slots[idx].eco = slots[idx].eco === "FULL" ? "LITE" : "FULL";
+    renderAll();
+  }
+
+  function toggleGate(idx) {
+    slots[idx].gate = !slots[idx].gate;
+    renderAll();
+  }
+
+  function toggleGlobalEq() {
+    globalEq = !globalEq;
+    document.getElementById("eqBtn").textContent = globalEq ? "EQ ON" : "EQ OFF";
+  }
+
+  function assignDemo(idx, type, name, variant) {
+    var list = catalog[type] || [];
+    var found = null;
+    for (var i = 0; i < list.length; i++) if (list[i].name === name) found = list[i];
+    var vars = found ? found.variants.slice() : [variant || "Captura 1"];
+    var vIdx = variant ? vars.indexOf(variant) : 0;
+    if (vIdx < 0) vIdx = 0;
+    slots[idx] = { type: type, name: name, variants: vars, vIdx: vIdx, active: true, eco: "LITE", gate: false, fav: false };
+    selectedSlot = idx;
+    pickerStep = 1;
+    pickerType = null;
+    pickerEquip = null;
+    renderAll();
+    openTab("cenas");
+  }
+
+  function stepVariant(dir) {
+    var s = slots[selectedSlot];
+    if (!s || !s.variants || s.variants.length < 2) return;
+    s.vIdx = (s.vIdx + dir + s.variants.length) % s.variants.length;
+    renderAll();
+  }
+
+  function pickType(t) { pickerType = t; pickerStep = 2; renderAll(); }
+  function pickEquip(idx) { pickerEquip = idx; pickerStep = 3; renderAll(); }
+  function pickBack(step) { pickerStep = step; if (step === 1) pickerType = null; if (step <= 2) pickerEquip = null; renderAll(); }
+
+  function renderScenes() {
+    var html = "";
+    for (var i = 0; i < savedScenes.length; i++) {
+      html += '<div class="scene-row" onclick="openTab(\'cenas\')">' +
+        '<div><b>' + savedScenes[i].name + '</b><br><small>' + savedScenes[i].summary + '</small></div>' +
+        '<span class="mini-btn">ABRIR</span></div>';
+    }
+    document.getElementById("savedScenesList").innerHTML = html;
+    document.getElementById("sceneCount").textContent = savedScenes.length + " CENAS";
+  }
+
+  function renderAll() {
+    var g = "";
+    for (var i = 0; i < slots.length; i++) {
+      var s = slots[i];
+      var col = colorMap[s.type] || "var(--line-hi)";
+      var cls = "slot-card" + (s.active ? " active" : " bypassed") + (i === selectedSlot ? " selected" : "");
+      var moveBtns = (i > 0 ? '<button class="mini-btn" title="Mover para trás" onclick="event.stopPropagation();moveSlot(' + i + ',-1)">←</button>' : '') +
+        (i < 3 ? '<button class="mini-btn" title="Mover para frente" onclick="event.stopPropagation();moveSlot(' + i + ',1)">→</button>' : '') +
+        (s.type !== "VAZIO" ? '<button class="mini-btn" title="Limpar slot" style="color:var(--c-head)" onclick="event.stopPropagation();clearSlot(' + i + ')">✕</button>' : '');
+      g += '<div class="' + cls + '" style="--slot-c:' + col + '" onclick="selectedSlot=' + i + ';renderAll()">' +
+        '<div class="slot-hd"><span>#' + (i + 1) + ' ' + s.type + '</span>' +
+        '<div class="slot-actions">' + moveBtns + '</div></div>' +
+        '<div class="slot-title">' + s.name + '</div>' +
+        '<div class="slot-sub">' + s.variants[s.vIdx] + '</div>' +
+        '<div class="slot-ft">' +
+        '<button class="bypass-tag" onclick="event.stopPropagation();toggleBypass(' + i + ')">' + (s.active ? 'ACTIVE' : 'BYPASS') + '</button>' +
+        '<span class="mini-btn" onclick="event.stopPropagation();toggleEco(' + i + ')">' + s.eco + '</span>' +
+        '</div></div>';
+    }
+    document.getElementById("chainGrid").innerHTML = g;
+
+    var cur = slots[selectedSlot];
+    var curCol = colorMap[cur.type] || "var(--c-cab)";
+    var ed = "";
+    if (cur.type === "VAZIO") {
+      if (pickerStep === 1) {
+        ed = '<div class="panel-title">' +
+          '<span style="color:var(--c-cab)">SLOT ' + (selectedSlot + 1) + ' • 1/3 ESCOLHER TIPOLOGIA</span>' +
+          '<button class="mini-btn" onclick="openTab(\'acervo\')">ACERVO COMPLETO</button>' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px">' +
+          '<button class="shortcut-btn" style="--sc-c:var(--c-pedal);padding:8px" onclick="pickType(\'PEDAL\')"><span class="k">22 PACKS • 400 .NAM</span><span class="t">Pedais</span></button>' +
+          '<button class="shortcut-btn" style="--sc-c:var(--c-head);padding:8px" onclick="pickType(\'HEAD\')"><span class="k">14 PACKS • 725 .NAM</span><span class="t">Cabeçotes (Heads)</span></button>' +
+          '<button class="shortcut-btn" style="--sc-c:var(--c-cab);padding:8px" onclick="pickType(\'CAB\')"><span class="k">7 PACKS • 12 .NAM</span><span class="t">Gabinetes (Cabs)</span></button>' +
+          '<button class="shortcut-btn" style="--sc-c:var(--c-rig);padding:8px" onclick="pickType(\'RIG\')"><span class="k">12 PACKS • 24 .NAM</span><span class="t">Amps Completos</span></button>' +
+          '</div>';
+      } else if (pickerStep === 2) {
+        var list = catalog[pickerType] || [];
+        var tCol = colorMap[pickerType] || "var(--c-cab)";
+        var itemsHtml = "";
+        for (var e = 0; e < list.length; e++) {
+          itemsHtml += '<button class="shortcut-btn" style="--sc-c:' + tCol + ';padding:8px" onclick="pickEquip(' + e + ')">' +
+            '<span class="k">' + list[e].count + ' CAPTURAS</span><span class="t">' + list[e].name + '</span></button>';
+        }
+        ed = '<div class="panel-title">' +
+          '<span style="color:' + tCol + '">SLOT ' + (selectedSlot + 1) + ' • 2/3 ' + pickerType + ' (EQUIPAMENTO)</span>' +
+          '<button class="mini-btn" onclick="pickBack(1)">← TIPOS</button>' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px">' + itemsHtml + '</div>';
+      } else {
+        var eq = (catalog[pickerType] || [])[pickerEquip];
+        var tCol2 = colorMap[pickerType] || "var(--c-cab)";
+        var vHtml = "";
+        if (eq) {
+          for (var v = 0; v < eq.variants.length; v++) {
+            vHtml += '<button class="shortcut-btn" style="--sc-c:' + tCol2 + ';padding:7px 9px" onclick="assignDemo(' + selectedSlot + ',\'' + pickerType + '\',\'' + eq.name + '\',\'' + eq.variants[v] + '\')">' +
+              '<span class="t">' + eq.variants[v] + '</span></button>';
+          }
+        }
+        ed = '<div class="panel-title">' +
+          '<span style="color:' + tCol2 + '">3/3 ' + (eq ? eq.name.toUpperCase() : '') + ' (VARIAÇÃO)</span>' +
+          '<button class="mini-btn" onclick="pickBack(2)">← PACKS</button>' +
+          '</div>' +
+          '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px">' + vHtml + '</div>';
+      }
+    } else {
+      var varBar = "";
+      if (cur.variants && cur.variants.length >= 2) {
+        varBar = '<div style="display:flex;align-items:center;gap:6px;background:var(--inset);border:1px solid var(--line);border-radius:7px;padding:5px 7px;margin-bottom:6px">' +
+          '<button class="mini-btn" style="padding:4px 9px;font-size:12px" onclick="stepVariant(-1)">&lt;</button>' +
+          '<div style="flex:1;min-width:0;text-align:center">' +
+          '<div style="font-family:var(--font-mono);font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + cur.variants[cur.vIdx] + '</div>' +
+          '<div style="font-family:var(--font-mono);font-size:9px;color:var(--ink-3)">VARIAÇÃO ' + (cur.vIdx + 1) + ' / ' + cur.variants.length + ' • HOT-SWAP</div>' +
+          '</div>' +
+          '<button class="mini-btn" style="padding:4px 9px;font-size:12px" onclick="stepVariant(1)">&gt;</button>' +
+          '</div>';
+      }
+      ed = '<div class="panel-title">' +
+        '<span style="color:' + curCol + '">SLOT ' + (selectedSlot + 1) + ' • ' + cur.name.toUpperCase() + '</span>' +
+        '<div class="slot-actions">' +
+        '<button class="mini-btn" onclick="openTab(\'acervo\')">TROCAR .NAM</button>' +
+        '<button class="mini-btn" onclick="toggleGate(' + selectedSlot + ')">GATE ' + (cur.gate ? 'ON' : 'OFF') + '</button>' +
+        '<button class="mini-btn" style="color:var(--c-head)" onclick="clearSlot(' + selectedSlot + ')">LIMPAR</button>' +
+        '</div></div>' +
+        varBar +
+        '<div class="knobs-5">' +
+        '<div class="knob"><label>PRE</label><div class="dial" style="--dial-c:' + curCol + ';--deg:155deg;--ang:20deg"></div><span>+1.2 dB</span></div>' +
+        '<div class="knob"><label>BASS</label><div class="dial" style="--dial-c:' + curCol + ';--deg:135deg;--ang:0deg"></div><span>+0.0 dB</span></div>' +
+        '<div class="knob"><label>MID</label><div class="dial" style="--dial-c:' + curCol + ';--deg:168deg;--ang:33deg"></div><span>+2.0 dB</span></div>' +
+        '<div class="knob"><label>TREB</label><div class="dial" style="--dial-c:' + curCol + ';--deg:148deg;--ang:13deg"></div><span>+0.8 dB</span></div>' +
+        '<div class="knob"><label>MSTR</label><div class="dial" style="--dial-c:' + curCol + ';--deg:135deg;--ang:0deg"></div><span>+0.0 dB</span></div>' +
+        '</div>';
+    }
+    document.getElementById("slotEditor").innerHTML = ed;
+    renderScenes();
+  }
+
+  renderAll();
+</script>
+</body>
+</html>

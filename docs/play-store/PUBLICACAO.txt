@@ -1,0 +1,30 @@
+IONAM — candidato à publicação no Google Play
+
+Build principal Android 16 (API 36), ARM64, JDK 17, Gradle 8.11.1.
+Instale SDK Platform 36, Build Tools 35.0.0, NDK 27.0.12077973 e CMake 3.22.1.
+A partir de android, no Windows:
+  gradlew.bat :app:bundleRelease
+No Linux ou macOS:
+  sh ./gradlew :app:bundleRelease
+O resultado local, sem chave configurada, é app/build/outputs/bundle/release/app-release.aab.
+O ID é permanente no Google Play. O ID escolhido é app.ionam.mobile. Confirme a disponibilidade no Play Console e confira o versionCode antes do primeiro envio. Use a chave de upload da conta para assinar o AAB, mantenha a chave e as senhas fora do Git e use o Play App Signing. Não reaproveite uma chave debug.
+
+Privacidade e ficha da loja
+- Hospede privacidade.html em uma URL pública HTTPS acessível sem conta. Use essa URL no Play Console. A tela Configurações contém o texto de privacidade dentro do app. Publicador: digooiz. Contato: testedigooiz@gmail.com.
+- Segurança dos dados: o código auditado processa áudio localmente, importa documentos por ação do usuário e guarda cenas e preferências no aparelho. Confirme no AAB assinado o manifesto mesclado e a lista de SDKs antes de declarar a coleta e o compartilhamento. A coleta do Play Console é avaliada em relação ao envio para fora do aparelho.
+- Serviço em primeiro plano: documente microphone e mediaPlayback, com a demonstração de ligar o motor, uso com tela apagada e desligamento pelo usuário. Verifique esse comportamento em hardware e grave o vídeo exigido pela declaração do Console.
+- Complete ficha, ícone e capturas reais, classificação indicativa e declaração de público, anúncios e acesso ao aplicativo. O afinador e o motor usam áudio local. A ficha não deve prometer recursos experimentais do player LIVE. Teste o AAB em um aparelho Android 16 e em um ambiente configurado com páginas de 16 KB.
+- Se a conta estiver sujeita ao requisito de teste fechado, confirme o número de testadores e o período exigido pelo Console antes de pedir acesso à produção.
+
+Licenças e direitos
+- O AAB inclui o pacote de avisos e o fonte correspondente do Eigen em base/assets/third-party. O APK entregue contém os mesmos arquivos em assets/third-party. A tela de licenças e a descrição de distribuição informam ao destinatário que ele pode abrir o APK como ZIP e extrair eigen-source.zip desse caminho. Publique também o mesmo ZIP junto aos avisos se houver uma página de suporte, sem exigir acesso ao Git privado.
+- O acervo de NAM/WAV de terceiros está fora do AAB. Mantenha autorizações separadas para o que for incluído ou promovido na ficha.
+- Confirme a disponibilidade do nome e do ícone nos territórios de distribuição e a titularidade do código próprio. Avisos de software não resolvem direitos de marca ou eventuais reivindicações de patente.
+
+Referências oficiais
+https://support.google.com/googleplay/android-developer/answer/11926878
+https://developer.android.com/guide/practices/page-sizes
+https://support.google.com/googleplay/android-developer/answer/10144311
+https://support.google.com/googleplay/android-developer/answer/9842756
+https://support.google.com/googleplay/android-developer/answer/14151465
+https://www.mozilla.org/en-US/MPL/2.0/#responsibilities
