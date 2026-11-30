@@ -6,7 +6,6 @@ import java.util.UUID
 enum class AppTab(val label: String) {
     INICIO("Início"),
     CENAS("Cenas"),
-    LIVE("Live"),
     ACERVO("Acervo"),
     MONITOR("Monitor")
 }
@@ -83,6 +82,15 @@ enum class NamCategory(val label: String, val shortBadge: String, val isAssignab
 
 const val MAX_CHAIN_SLOTS = 8
 
+// Native slot capacity. Must match MAX_SLOTS in include/engine_types.h.
+const val MAX_NATIVE_SLOTS = 6
+
+// Node ids in the unified chain. Must match NODE_DSP_* in engine_types.h.
+const val NODE_DSP_CHORUS_ID = 6
+const val NODE_DSP_DELAY_ID = 7
+const val NODE_DSP_REVERB_ID = 8
+const val NODE_DSP_COMPRESSOR_ID = 9
+
 data class SlotState(
     val slotIndex: Int,
     val title: String = "Slot ${slotIndex + 1}",
@@ -154,10 +162,38 @@ data class ReverbParams(
     val mix: Float = 0.20f
 )
 
+data class CompressorParams(
+    val thresholdDb: Float = -18.0f,
+    val ratio: Float = 4.0f,
+    val attackMs: Float = 3.0f,
+    val releaseMs: Float = 120.0f,
+    val makeupDb: Float = 4.0f,
+    val kneeDb: Float = 6.0f,
+    val mix: Float = 1.0f
+)
+
+enum class CompressorProfile(val label: String, val preset: CompressorParams) {
+    LIGHT("LIGHT", CompressorParams(
+        thresholdDb = -24.0f, ratio = 2.0f, attackMs = 12.0f,
+        releaseMs = 220.0f, makeupDb = 2.0f, kneeDb = 10.0f, mix = 1.0f
+    )),
+    MEDIUM("MEDIUM", CompressorParams(
+        thresholdDb = -18.0f, ratio = 4.0f, attackMs = 3.0f,
+        releaseMs = 120.0f, makeupDb = 4.0f, kneeDb = 6.0f, mix = 1.0f
+    )),
+    HIGH("HIGH", CompressorParams(
+        thresholdDb = -30.0f, ratio = 8.0f, attackMs = 1.0f,
+        releaseMs = 60.0f, makeupDb = 8.0f, kneeDb = 3.0f, mix = 1.0f
+    )),
+    CUSTOM("CUSTOM", CompressorParams())
+}
+
 data class DspEffectsState(
     val chorus: ChorusParams = ChorusParams(),
     val delay: DelayParams = DelayParams(),
-    val reverb: ReverbParams = ReverbParams()
+    val reverb: ReverbParams = ReverbParams(),
+    val compressor: CompressorParams = CompressorParams(),
+    val compressorProfile: CompressorProfile = CompressorProfile.MEDIUM
 )
 
 data class SubSceneState(
@@ -196,6 +232,27 @@ data class RigScene(
     }
 }
 
+enum class GearType(val label: String, val faceplate: Long, val ink: Long, val kind: String) {
+    UNKNOWN("Automático", 0xFFDDE2EC, 0xFF1C2230, "generic"),
+    NOISE_GATE("Noise Gate", 0xFFBFC3C8, 0xFF1C2230, "pedal"),
+    COMPRESSOR("Compressor", 0xFF2A2A2E, 0xFFF5F7FC, "pedal"),
+    PRE_AMP("Pre Amp", 0xFFD8CBAE, 0xFF1C2230, "pedal"),
+    OVERDRIVE("Overdrive", 0xFF2E8B3C, 0xFFF5F7FC, "pedal"),
+    DISTORTION("Distortion", 0xFFE8C400, 0xFF1C2230, "pedal"),
+    FUZZ("Fuzz", 0xFFB3261E, 0xFFF5F7FC, "pedal"),
+    REVERB("Reverb", 0xFF6B3FA0, 0xFFF5F7FC, "pedal"),
+    DELAY("Delay", 0xFF1B6FC4, 0xFFF5F7FC, "pedal"),
+    CHORUS("Chorus", 0xFF0E9AA7, 0xFFF5F7FC, "pedal"),
+    AMP_COMBO("Amp Combo", 0xFF20242C, 0xFFE8C86A, "amp"),
+    AMP_HEAD("Amp Head", 0xFF20242C, 0xFFE8C86A, "amp"),
+    CABINET("Cabinet", 0xFF252930, 0xFFC9CDD6, "cab"),
+    HIGH_GAIN("High Gain", 0xFF1A1A1E, 0xFFE0483C, "amp");
+
+    companion object {
+        fun fromName(name: String?): GearType = entries.firstOrNull { it.name == name } ?: UNKNOWN
+    }
+}
+
 data class NamAssetItem(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -206,7 +263,8 @@ data class NamAssetItem(
     val groupId: String? = null,
     val groupTitle: String? = null,
     val variantLabel: String = name,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val gearType: GearType = GearType.UNKNOWN
 )
 
 data class NamAssetGroup(
@@ -281,7 +339,8 @@ data class RouteTarget(
 enum class DspEffectKind(val label: String) {
     CHORUS("CHORUS"),
     DELAY("DELAY"),
-    REVERB("REVERB")
+    REVERB("REVERB"),
+    COMPRESSOR("COMP")
 }
 
 data class ChainNode(

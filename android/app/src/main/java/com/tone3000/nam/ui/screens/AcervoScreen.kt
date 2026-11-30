@@ -61,6 +61,7 @@ import com.tone3000.nam.model.AppLanguage
 import com.tone3000.nam.model.MAX_CHAIN_SLOTS
 import com.tone3000.nam.model.NamAssetGroup
 import com.tone3000.nam.model.NamAssetItem
+import com.tone3000.nam.model.GearType
 import com.tone3000.nam.model.NamCategory
 import com.tone3000.nam.model.RigUiState
 import com.tone3000.nam.ui.components.RackBlockIcon
@@ -80,8 +81,8 @@ fun AcervoScreen(
     uiState: RigUiState,
     onSelectCategory: (NamCategory) -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onImportNamUri: (Uri, NamCategory) -> Unit,
-    onImportFolderUri: (Uri, NamCategory) -> Unit,
+    onImportNamUri: (Uri, NamCategory, GearType) -> Unit,
+    onImportFolderUri: (Uri, NamCategory, GearType) -> Unit,
     onDeleteAcervoGroup: (List<NamAssetItem>) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onAssignNamToSlot: (NamAssetItem, Int) -> Unit
@@ -96,6 +97,7 @@ fun AcervoScreen(
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingImportKind by remember { mutableStateOf(PendingImportKind.DOCUMENT) }
     var chosenImportCategory by remember { mutableStateOf(NamCategory.CABECOTES) }
+    var chosenGearType by remember { mutableStateOf(GearType.UNKNOWN) }
     var exploringGroupId by remember { mutableStateOf<String?>(null) }
 
     val openDocLauncher = rememberLauncherForActivityResult(
@@ -283,102 +285,34 @@ fun AcervoScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Typology Filter Bar: 2 linhas de 3 no landscape da coluna esquerda, ou 1 linha no portrait
-            if (isLandscape) {
-                val filters = NamCategory.acervoVisibleEntries
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+            // Typology Filter Bar: All 6 filters in a SINGLE visible line without horizontal scrolling
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                NamCategory.acervoVisibleEntries.forEach { category ->
+                    val selected = category == uiState.selectedCategory
+                    val badgeColor = categoryAccentColor(category, cordex.isDark)
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (selected) badgeColor else cordex.cardBg,
+                        border = BorderStroke(1.dp, if (selected) badgeColor else cordex.cardBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .tactileMechanicalPress { onSelectCategory(category) }
                     ) {
-                        filters.take(3).forEach { category ->
-                            val selected = category == uiState.selectedCategory
-                            val badgeColor = categoryAccentColor(category, cordex.isDark)
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (selected) badgeColor else cordex.cardBg,
-                                border = BorderStroke(1.dp, if (selected) badgeColor else cordex.cardBorder),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .tactileMechanicalPress { onSelectCategory(category) }
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp)
-                                ) {
-                                    Text(
-                                        text = category.displayLabel(isEn),
-                                        color = if (selected) Color(0xFF141A22) else cordex.textPrimary,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        filters.drop(3).take(3).forEach { category ->
-                            val selected = category == uiState.selectedCategory
-                            val badgeColor = categoryAccentColor(category, cordex.isDark)
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (selected) badgeColor else cordex.cardBg,
-                                border = BorderStroke(1.dp, if (selected) badgeColor else cordex.cardBorder),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .tactileMechanicalPress { onSelectCategory(category) }
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp)
-                                ) {
-                                    Text(
-                                        text = category.displayLabel(isEn),
-                                        color = if (selected) Color(0xFF141A22) else cordex.textPrimary,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    NamCategory.acervoVisibleEntries.forEach { category ->
-                        val selected = category == uiState.selectedCategory
-                        val badgeColor = categoryAccentColor(category, cordex.isDark)
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = if (selected) badgeColor else cordex.cardBg,
-                            border = BorderStroke(1.dp, if (selected) badgeColor else cordex.cardBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .tactileMechanicalPress { onSelectCategory(category) }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp)
-                            ) {
-                                Text(
-                                    text = category.displayLabel(isEn),
-                                    color = if (selected) Color(0xFF141A22) else cordex.textPrimary,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                            Text(
+                                text = category.displayLabel(isEn),
+                                color = if (selected) Color(0xFF141A22) else cordex.textPrimary,
+                                fontSize = if (isLandscape) 10.sp else 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
                 }
@@ -421,30 +355,19 @@ fun AcervoScreen(
     }
 
     if (isLandscape) {
-        // Landscape Mode: 2 Colunas lado a lado — Esquerda: Painel de Controle ACERVO NEURAL | Direita: Lista de Equipamentos/Itens
-        Row(
+        // Landscape Mode: Full width top controls with all 6 categories visible in 1 line, balanced gallery below
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(cordex.chassisBg)
                 .padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Coluna Esquerda: ACERVO NEURAL (Ações Diretório/Importar, Busca, Filtros de Tipologia)
-            Column(
-                modifier = Modifier
-                    .weight(0.42f)
-                    .fillMaxHeight()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                filterControlsContent()
-            }
-
-            // Coluna Direita: Lista de Itens do Acervo
+            filterControlsContent()
             galleryContent(
                 Modifier
-                    .weight(0.58f)
-                    .fillMaxHeight()
+                    .weight(1f)
+                    .fillMaxWidth()
             )
         }
     } else {
@@ -505,6 +428,31 @@ fun AcervoScreen(
                         color = cordex.textSecondary,
                         fontSize = 12.sp
                     )
+                    Text(
+                        text = if (isEn) "Equipment type (defines the card skin):" else "Tipo do equipamento (define a pele do cartão):",
+                        color = cordex.textSecondary,
+                        fontSize = 12.sp
+                    )
+                    GearType.entries.forEach { gear ->
+                        val selected = chosenGearType == gear
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) Color(0xFF2D6CDF) else cordex.selectedBg,
+                            border = BorderStroke(1.dp, if (selected) Color(0xFF2D6CDF) else cordex.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { chosenGearType = gear }
+                        ) {
+                            Text(
+                                text = gear.label,
+                                color = if (selected) Color.White else cordex.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
                     NamCategory.assignableEntries.forEach { cat ->
                         val selected = chosenImportCategory == cat
                         val accent = categoryAccentColor(cat, cordex.isDark)
@@ -531,9 +479,9 @@ fun AcervoScreen(
             confirmButton = {
                 TextButton(onClick = {
                     if (pendingImportKind == PendingImportKind.FOLDER) {
-                        onImportFolderUri(uri, chosenImportCategory)
+                        onImportFolderUri(uri, chosenImportCategory, chosenGearType)
                     } else {
-                        onImportNamUri(uri, chosenImportCategory)
+                        onImportNamUri(uri, chosenImportCategory, chosenGearType)
                     }
                     pendingImportUri = null
                 }) {

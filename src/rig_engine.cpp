@@ -10,7 +10,8 @@ RigEngine::RigEngine() {
         slotWetMix_[i] = 0.0f;
     }
     for (int32_t i = 0; i < MAX_CHAIN_NODES; ++i) {
-        unifiedChainOrder_[i].store(i, std::memory_order_relaxed);
+        // Only real slot ids are defaults; higher chain positions start empty.
+        unifiedChainOrder_[i].store(i < MAX_SLOTS ? i : -1, std::memory_order_relaxed);
     }
     unifiedChainLength_.store(MAX_SLOTS, std::memory_order_relaxed);
 }
@@ -28,6 +29,7 @@ void RigEngine::prepare(float sampleRate, int32_t maxBlockSize) {
     chorus_.prepare(sampleRate_);
     delay_.prepare(sampleRate_);
     reverb_.prepare(sampleRate_);
+    compressor_.prepare(sampleRate_);
 
     inputTonestack_.reset();
     for (int32_t i = 0; i < MAX_SLOTS; ++i) {
@@ -123,6 +125,8 @@ void RigEngine::processBlock(const float* input, float* output, int32_t numFrame
             delay_.processBlock(workBuffer_.data(), frames);
         } else if (nodeId == NODE_DSP_REVERB) {
             reverb_.processBlock(workBuffer_.data(), frames);
+        } else if (nodeId == NODE_DSP_COMPRESSOR) {
+            compressor_.processBlock(workBuffer_.data(), frames);
         }
     }
 
@@ -192,13 +196,11 @@ void RigEngine::processSingleSlot(int32_t slotIndex, float* buffer, int32_t numF
         }
     }
 
-    if (slot.eqEnabled.load(std::memory_order_relaxed)) {
-        slotEqs_[slotIndex].processBlock(
-            buffer, numFrames, sampleRate_,
-            slot.knobs[KNOB_BASS].load(std::memory_order_relaxed),
-            slot.knobs[KNOB_MID].load(std::memory_order_relaxed),
-            slot.knobs[KNOB_TREBLE].load(std::memory_order_relaxed));
-    }
+    slotEqs_[slotIndex].processBlock(
+        buffer, numFrames, sampleRate_,
+        slot.knobs[KNOB_BASS].load(std::memory_order_relaxed),
+        slot.knobs[KNOB_MID].load(std::memory_order_relaxed),
+        slot.knobs[KNOB_TREBLE].load(std::memory_order_relaxed));
 
     const float slotOutLin = dbToLinear(slot.knobs[KNOB_MASTER_LVL].load(std::memory_order_relaxed));
     for (int32_t i = 0; i < numFrames; ++i) {
@@ -268,11 +270,6 @@ void RigEngine::setSlotGate(int32_t slotIndex, bool enabled, float thresholdDb) 
         slots_[slotIndex].gateThresholdDb.store(thresholdDb, std::memory_order_relaxed);
     }
 }
-void RigEngine::setSlotEqEnabled(int32_t slotIndex, bool enabled) noexcept {
-    if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
-        slots_[slotIndex].eqEnabled.store(enabled, std::memory_order_relaxed);
-    }
-}
 void RigEngine::setSlotNamModel(int32_t slotIndex, INamModel* newModel) {
     if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
         slotNamModels_[slotIndex].swapModel(newModel);
@@ -313,8 +310,16 @@ void RigEngine::reclaimRetiredModels() {
 }
 
 void RigEngine::setUnifiedChainOrder(const int32_t* nodeIds, int32_t count) noexcept {
-    if (!nodeIds || count <= 0) return;
-    const int32_t n = std::min<int32_t>(count, MAX_CHAIN_NODES);
+    if (!nodeIds || count < 0 || count > MAX_CHAIN_NODES) {
+        // Reject the whole update instead of truncating a scene silently.
+        // Node ids form a namespace of NODE_ID_COUNT entries, but only
+        // MAX_CHAIN_NODES of them may be scheduled in one chain.
+        return;
+    }
+    for (int32_t i = 0; i < count; ++i) {
+        if (nodeIds[i] < 0 || nodeIds[i] >= NODE_ID_COUNT) return;
+    }
+    const int32_t n = count;
     bool changed = (unifiedChainLength_.load(std::memory_order_relaxed) != n);
     for (int32_t i = 0; i < n; ++i) {
         if (unifiedChainOrder_[i].load(std::memory_order_relaxed) != nodeIds[i]) {
@@ -338,6 +343,13 @@ void RigEngine::setDspDelayParams(bool enabled, float timeMs, float feedback, fl
 
 void RigEngine::setDspReverbParams(bool enabled, float decaySec, float tone, float mix) noexcept {
     reverb_.setParams(enabled, decaySec, tone, mix);
+}
+
+void RigEngine::setDspCompressorParams(bool enabled, float thresholdDb, float ratio,
+                                       float attackMs, float releaseMs, float makeupDb,
+                                       float kneeDb, float mix) noexcept {
+    compressor_.setParams(enabled, thresholdDb, ratio, attackMs, releaseMs,
+                          makeupDb, kneeDb, mix);
 }
 
 void RigEngine::triggerMicroFade() noexcept {

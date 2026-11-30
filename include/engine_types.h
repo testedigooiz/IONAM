@@ -5,15 +5,28 @@
 
 namespace tone3000 {
 
-constexpr int MAX_SLOTS = 4;
-constexpr int MAX_CHAIN_NODES = 7;
+// Slot capacity and chain capacity are deliberately separate axes.
+// MAX_SLOTS is how many independent NAM/effect slot states exist.
+// MAX_CHAIN_NODES is how many nodes can be scheduled in one unified chain.
+// NODE_ID_COUNT is the size of the node-id namespace (slots + global DSP nodes).
+// A scene may own more node ids than it can schedule at once; ids are never
+// reused for two different purposes.
+constexpr int MAX_SLOTS = 6;
+constexpr int MAX_CHAIN_NODES = 8;
+constexpr int NODE_ID_COUNT = 10;
+
 constexpr int NODE_SLOT_0 = 0;
 constexpr int NODE_SLOT_1 = 1;
 constexpr int NODE_SLOT_2 = 2;
 constexpr int NODE_SLOT_3 = 3;
-constexpr int NODE_DSP_CHORUS = 4;
-constexpr int NODE_DSP_DELAY = 5;
-constexpr int NODE_DSP_REVERB = 6;
+constexpr int NODE_SLOT_4 = 4;
+constexpr int NODE_SLOT_5 = 5;
+
+// DSP node ids live after the slot ids so a slot id can never alias an effect.
+constexpr int NODE_DSP_CHORUS = 6;
+constexpr int NODE_DSP_DELAY = 7;
+constexpr int NODE_DSP_REVERB = 8;
+constexpr int NODE_DSP_COMPRESSOR = 9;
 constexpr int KNOBS_PER_SLOT = 5;
 constexpr float SILENCE_DBFS = -96.0f;
 
@@ -31,7 +44,6 @@ enum KnobIndex : int32_t {
 struct SlotControlState {
     std::atomic<int32_t> moduleType{static_cast<int32_t>(SlotModuleType::NONE)};
     std::atomic<int32_t> bypassState{static_cast<int32_t>(SlotBypassState::TRUE_BYPASS)};
-    std::atomic<bool> eqEnabled{true};
     std::atomic<float> knobs[KNOBS_PER_SLOT];
     std::atomic<bool> gateEnabled{false};
     std::atomic<float> gateThresholdDb{-55.0f};

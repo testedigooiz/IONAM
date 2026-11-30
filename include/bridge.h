@@ -7,6 +7,13 @@
 extern "C" {
 #endif
 
+// The packed telemetry ABI is intentionally frozen at 13 floats:
+// 2 master + 4 stage-in + 4 stage-out + latency + dspLoad + xRuns.
+// EngineTelemetry itself scales with MAX_SLOTS, but only the first
+// TELEMETRY_VISIBLE_SLOTS meters cross the JNI boundary, so widening the
+// slot count cannot shift the offsets consumed by Kotlin.
+constexpr int32_t TELEMETRY_VISIBLE_SLOTS = 4;
+
 struct Tone3000TelemetrySnapshot {
     float guitarInDbfs;
     float masterOutDbfs;
@@ -36,16 +43,19 @@ void setMasterIo(float inputGainDb, float outputGainDb,
 
 void setSlotConfig(int32_t slotIdx, int32_t moduleType, int32_t bypassState,
                    bool gateEnabled, float gateThreshDb);
-void setSlotEqEnabled(int32_t slotIdx, bool eqEnabled);
 
 void setSlotKnob(int32_t slotIdx, int32_t knobIdx, float valueDb);
-void setSlotOrder(int32_t pos0, int32_t pos1, int32_t pos2, int32_t pos3);
+// Array-based routing: keeps the ABI stable when the slot count changes.
+void setSlotOrder(const int32_t* order, int32_t count);
 
 // Unified chain and C++ DSP effects
 void setUnifiedChainOrder(const int32_t* nodeIds, int32_t count);
 void setDspChorusParams(bool enabled, float rateHz, float depth, float tone, float mix);
 void setDspDelayParams(bool enabled, float timeMs, float feedback, float tone, float mix);
 void setDspReverbParams(bool enabled, float decaySec, float tone, float mix);
+void setDspCompressorParams(bool enabled, float thresholdDb, float ratio,
+                            float attackMs, float releaseMs, float makeupDb,
+                            float kneeDb, float mix);
 
 // Control/UI thread only: build INamModel from .nam JSON or file outside processBlock.
 tone3000::INamModel* createNamModelFromJson(const char* jsonText, double sampleRate);

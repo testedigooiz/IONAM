@@ -50,25 +50,26 @@ val DarkSilverOlivePalette = CordexRackPalette(
     accent = Color(0xFF14F1D9)
 )
 
-// Modo Claro: Frente de Amplificador / Rack em Alumínio Escovado (sem branco puro estourado)
+// Modo Claro: porcelana / papel / tinta / grafite / cobre.
+// Cores realmente novas, nao versoes claro-desaturadas do tema escuro.
 val LightBrushedAluminumPalette = CordexRackPalette(
     isDark = false,
-    chassisBg = Color(0xFFBAC4D0),
-    railBg = Color(0xFFA7B2C0),
-    railGroove = Color(0xFF626F80),
-    faceplateStart = Color(0xFFD6DEE8),
-    faceplateEnd = Color(0xFFC4CEDB),
-    faceplateBorder = Color(0xFF6B7888),
-    chamferHighlight = Color(0xFFE8EEF5),
-    cardBg = Color(0xFFD5DDE7),
-    cardBorder = Color(0xFF6E7C8E),
-    selectedBg = Color(0xFFE2E8F0),
-    selectedBorder = Color(0xFF0F766E),
+    chassisBg = Color(0xFFEDF0F7),
+    railBg = Color(0xFFE4E8F1),
+    railGroove = Color(0xFF8C8FA8),
+    faceplateStart = Color(0xFFF7F9FD),
+    faceplateEnd = Color(0xFFECEEF5),
+    faceplateBorder = Color(0xFFB9BFCF),
+    chamferHighlight = Color(0xFFFFFFFF),
+    cardBg = Color(0xFFF5F7FC),
+    cardBorder = Color(0xFFB9BFCF),
+    selectedBg = Color(0xFFE8ECF6),
+    selectedBorder = Color(0xFF2D6CDF),
     oledBg = Color(0xFF12171D),
-    oledInsetBorder = Color(0xFF475569),
-    textPrimary = Color(0xFF141A22),
-    textSecondary = Color(0xFF3A4654),
-    accent = Color(0xFF0F766E)
+    oledInsetBorder = Color(0xFF8C8FA8),
+    textPrimary = Color(0xFF1C2230),
+    textSecondary = Color(0xFF5E6678),
+    accent = Color(0xFF2D6CDF)
 )
 
 val LocalCordexPalette = staticCompositionLocalOf { DarkSilverOlivePalette }
@@ -136,17 +137,17 @@ val StudioRackDarkPalette = StudioRackPalette(
 
 val StudioRackLightPalette = StudioRackPalette(
     isDark = false,
-    chassisBg = LightBrushedAluminumPalette.chassisBg,
-    chassisBgEnd = LightBrushedAluminumPalette.railBg,
-    rackPanel = LightBrushedAluminumPalette.faceplateEnd,
-    rackPanelElevated = LightBrushedAluminumPalette.cardBg,
-    rackBorder = LightBrushedAluminumPalette.cardBorder,
-    inkPrimary = LightBrushedAluminumPalette.textPrimary,
-    inkSecondary = LightBrushedAluminumPalette.textSecondary,
-    accentLedActive = Color(0xFF059669),
-    accentLedBypass = Color(0xFFB45309),
-    accentLedWarn = Color(0xFFB45309),
-    accentLedClip = Color(0xFFBE123C),
+    chassisBg = Color(0xFFEDF0F7),
+    chassisBgEnd = Color(0xFFE4E8F1),
+    rackPanel = Color(0xFFECEEF5),
+    rackPanelElevated = Color(0xFFF7F9FD),
+    rackBorder = Color(0xFFB9BFCF),
+    inkPrimary = Color(0xFF1C2230),
+    inkSecondary = Color(0xFF5E6678),
+    accentLedActive = Color(0xFF2D6CDF),
+    accentLedBypass = Color(0xFF6E6458),
+    accentLedWarn = Color(0xFFC77B00),
+    accentLedClip = Color(0xFFC62828),
     pedalColor = Color(0xFFD97706),
     headColor = Color(0xFFE11D48),
     cabColor = Color(0xFF0284C7),
@@ -154,14 +155,14 @@ val StudioRackLightPalette = StudioRackPalette(
     chorusColor = Color(0xFF7E22CE),
     delayColor = Color(0xFF0284C7),
     reverbColor = Color(0xFF0F766E),
-    uiAccentColor = LightBrushedAluminumPalette.accent,
-    masterKnobColor = Color(0xFF334155),
-    destructiveColor = Color(0xFFB91C1C),
-    standbyLedColor = Color(0xFF626F80),
-    knobBody = Color(0xFF4B5563),
-    knobRim = LightBrushedAluminumPalette.faceplateBorder,
-    knobTrackBg = LightBrushedAluminumPalette.railBg,
-    knobTrackFill = LightBrushedAluminumPalette.accent
+    uiAccentColor = Color(0xFF2D6CDF),
+    masterKnobColor = Color(0xFF2C3444),
+    destructiveColor = Color(0xFFC62828),
+    standbyLedColor = Color(0xFF8C8FA8),
+    knobBody = Color(0xFF2C3444),
+    knobRim = Color(0xFF9AA3B8),
+    knobTrackBg = Color(0xFFDDE2EC),
+    knobTrackFill = Color(0xFF2D6CDF)
 )
 
 val LocalStudioRackPalette = staticCompositionLocalOf { StudioRackDarkPalette }

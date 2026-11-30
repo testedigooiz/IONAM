@@ -6,13 +6,13 @@ plugins {
 
 android {
     namespace = "com.tone3000.nam"
-    compileSdk = 36
+    compileSdk = 35
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        applicationId = "app.ionam.mobile"
+        applicationId = "com.tone3000.nam"
         minSdk = 29
-        targetSdk = 36
+        targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
 
@@ -79,7 +79,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // Oboe low-latency audio library (Prefab for CMake find_package(oboe CONFIG))
-    implementation("com.google.oboe:oboe:1.9.3")
+    implementation("com.google.oboe:oboe:1.9.0")
 }
 
 apply(from = "third-party.gradle")

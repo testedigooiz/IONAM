@@ -2,6 +2,7 @@
 #include "nam_core_model.h"
 #include "oboe_audio_host.h"
 #include "rig_engine.h"
+#include <algorithm>
 #include <atomic>
 
 namespace {
@@ -80,20 +81,19 @@ void setSlotConfig(int32_t slotIdx, int32_t moduleType, int32_t bypassState,
     engine.setSlotGate(slotIdx, gateEnabled, gateThreshDb);
 }
 
-void setSlotEqEnabled(int32_t slotIdx, bool eqEnabled) {
-    globalEngine().setSlotEqEnabled(slotIdx, eqEnabled);
-}
-
 void setSlotKnob(int32_t slotIdx, int32_t knobIdx, float valueDb) {
     globalEngine().setSlotKnob(slotIdx, knobIdx, valueDb);
 }
 
-void setSlotOrder(int32_t pos0, int32_t pos1, int32_t pos2, int32_t pos3) {
+void setSlotOrder(const int32_t* order, int32_t count) {
+    if (!order) return;
     auto& engine = globalEngine();
-    engine.setSlotOrder(0, pos0);
-    engine.setSlotOrder(1, pos1);
-    engine.setSlotOrder(2, pos2);
-    engine.setSlotOrder(3, pos3);
+    const int32_t n = std::min<int32_t>(count, tone3000::MAX_SLOTS);
+    for (int32_t i = 0; i < n; ++i) {
+        // Clamp out-of-range slot indices instead of dropping the whole update.
+        const int32_t slot = std::clamp<int32_t>(order[i], 0, tone3000::MAX_SLOTS - 1);
+        engine.setSlotOrder(i, slot);
+    }
 }
 
 void setUnifiedChainOrder(const int32_t* nodeIds, int32_t count) {
@@ -110,6 +110,13 @@ void setDspDelayParams(bool enabled, float timeMs, float feedback, float tone, f
 
 void setDspReverbParams(bool enabled, float decaySec, float tone, float mix) {
     globalEngine().setDspReverbParams(enabled, decaySec, tone, mix);
+}
+
+void setDspCompressorParams(bool enabled, float thresholdDb, float ratio,
+                            float attackMs, float releaseMs, float makeupDb,
+                            float kneeDb, float mix) {
+    globalEngine().setDspCompressorParams(enabled, thresholdDb, ratio, attackMs,
+                                          releaseMs, makeupDb, kneeDb, mix);
 }
 
 tone3000::INamModel* createNamModelFromJson(const char* jsonText, double sampleRate) {

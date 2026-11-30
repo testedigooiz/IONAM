@@ -17,11 +17,19 @@ import com.tone3000.nam.model.AppLanguage
 import com.tone3000.nam.model.AppTab
 import com.tone3000.nam.model.ChainNode
 import com.tone3000.nam.model.ChorusParams
+import com.tone3000.nam.model.GearType
+import com.tone3000.nam.model.CompressorParams
+import com.tone3000.nam.model.CompressorProfile
 import com.tone3000.nam.model.DelayParams
 import com.tone3000.nam.model.DspEffectKind
 import com.tone3000.nam.model.InputRouteMode
 import com.tone3000.nam.model.KnobIndex
 import com.tone3000.nam.model.MAX_CHAIN_SLOTS
+import com.tone3000.nam.model.MAX_NATIVE_SLOTS
+import com.tone3000.nam.model.NODE_DSP_CHORUS_ID
+import com.tone3000.nam.model.NODE_DSP_COMPRESSOR_ID
+import com.tone3000.nam.model.NODE_DSP_DELAY_ID
+import com.tone3000.nam.model.NODE_DSP_REVERB_ID
 import com.tone3000.nam.model.MasterIoState
 import com.tone3000.nam.model.NamAssetItem
 import com.tone3000.nam.model.NamCategory
@@ -183,7 +191,7 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         applyAdaptivePolicy()
     }
 
-    fun resolveNativeNamSlot(slotIndex: Int): Int = slotIndex % 4
+    fun resolveNativeNamSlot(slotIndex: Int): Int = slotIndex % MAX_NATIVE_SLOTS
 
     fun setSlotSlimmableSize(slotIndex: Int, size: Float) {
         if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
@@ -597,6 +605,47 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         persistActiveSceneIfSaved()
     }
 
+    fun updateCompressorParams(transform: (CompressorParams) -> CompressorParams) {
+        val next = transform(_uiState.value.activeScene.dspEffects.compressor)
+        val clamped = next.copy(
+            thresholdDb = next.thresholdDb.coerceIn(-40.0f, 0.0f),
+            ratio = next.ratio.coerceIn(1.0f, 12.0f),
+            attackMs = next.attackMs.coerceIn(0.5f, 30.0f),
+            releaseMs = next.releaseMs.coerceIn(40.0f, 300.0f),
+            makeupDb = next.makeupDb.coerceIn(0.0f, 18.0f),
+            kneeDb = next.kneeDb.coerceIn(0.0f, 12.0f),
+            mix = next.mix.coerceIn(0.0f, 1.0f)
+        )
+        _uiState.update { state ->
+            state.copy(
+                activeScene = state.activeScene.copy(
+                    dspEffects = state.activeScene.dspEffects.copy(
+                        compressor = clamped,
+                        compressorProfile = CompressorProfile.CUSTOM
+                    )
+                )
+            )
+        }
+        syncNativeChainAndDsp()
+        persistActiveSceneIfSaved()
+    }
+
+    fun setCompressorProfile(profile: CompressorProfile) {
+        if (profile == CompressorProfile.CUSTOM) return
+        _uiState.update { state ->
+            state.copy(
+                activeScene = state.activeScene.copy(
+                    dspEffects = state.activeScene.dspEffects.copy(
+                        compressor = profile.preset,
+                        compressorProfile = profile
+                    )
+                )
+            )
+        }
+        syncNativeChainAndDsp()
+        persistActiveSceneIfSaved()
+    }
+
     private fun persistActiveSceneIfSaved() {
         val state = _uiState.value
         val active = state.activeScene.copy(chainNodes = state.chainNodes)
@@ -639,9 +688,10 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
                 activeNodeIds.add(resolveNativeNamSlot(slot.slotIndex))
             } else if (slot.moduleType == SlotModuleType.DSP_EFFECT && slot.dspKind != null) {
                 when (slot.dspKind) {
-                    DspEffectKind.CHORUS -> activeNodeIds.add(4)
-                    DspEffectKind.DELAY -> activeNodeIds.add(5)
-                    DspEffectKind.REVERB -> activeNodeIds.add(6)
+                    DspEffectKind.CHORUS -> activeNodeIds.add(NODE_DSP_CHORUS_ID)
+                    DspEffectKind.DELAY -> activeNodeIds.add(NODE_DSP_DELAY_ID)
+                    DspEffectKind.REVERB -> activeNodeIds.add(NODE_DSP_REVERB_ID)
+                    DspEffectKind.COMPRESSOR -> activeNodeIds.add(NODE_DSP_COMPRESSOR_ID)
                 }
             }
         }
@@ -651,6 +701,7 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         val chorusSlot = slots.firstOrNull { it.dspKind == DspEffectKind.CHORUS }
         val delaySlot = slots.firstOrNull { it.dspKind == DspEffectKind.DELAY }
         val reverbSlot = slots.firstOrNull { it.dspKind == DspEffectKind.REVERB }
+        val compressorSlot = slots.firstOrNull { it.dspKind == DspEffectKind.COMPRESSOR }
 
         NativeRigBridge.setDspChorusParams(
             chorusSlot != null && chorusSlot.bypassState == SlotBypassState.ACTIVE,
@@ -664,6 +715,12 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
             reverbSlot != null && reverbSlot.bypassState == SlotBypassState.ACTIVE,
             fx.reverb.decaySec, fx.reverb.tone, fx.reverb.mix
         )
+        with(fx.compressor) {
+            NativeRigBridge.setDspCompressorParams(
+                compressorSlot != null && compressorSlot.bypassState == SlotBypassState.ACTIVE,
+                thresholdDb, ratio, attackMs, releaseMs, makeupDb, kneeDb, mix
+            )
+        }
     }
 
     private fun prefs() = getApplication<Application>()
@@ -951,21 +1008,6 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         applyAdaptivePolicy()
     }
 
-    fun toggleSlotEq(slotIndex: Int) {
-        if (slotIndex !in 0 until MAX_CHAIN_SLOTS) return
-        val slots = _uiState.value.activeScene.slots.toMutableList()
-        val slot = slots[slotIndex]
-        val nextEq = !slot.eqEnabled
-        val updated = slot.copy(eqEnabled = nextEq)
-        slots[slotIndex] = updated
-        _uiState.update { it.copy(activeScene = it.activeScene.copy(slots = slots, isDirty = true)) }
-
-        if (NativeRigBridge.isNativeAvailable() && updated.moduleType == SlotModuleType.NAM_AMP) {
-            val nativeSlot = resolveNativeNamSlot(slotIndex)
-            NativeRigBridge.setSlotEqEnabled(nativeSlot, nextEq)
-        }
-    }
-
     fun removeChainModule(activeIdx: Int) {
         val currentSlots = _uiState.value.activeScene.slots
         val activeSlots = currentSlots.filter { it.moduleType != SlotModuleType.NONE }.toMutableList()
@@ -1020,7 +1062,7 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun swapRoutingPositions(posA: Int, posB: Int) {
-        if (posA !in 0..3 || posB !in 0..3 || posA == posB) return
+        if (posA !in 0 until MAX_NATIVE_SLOTS || posB !in 0 until MAX_NATIVE_SLOTS || posA == posB) return
         val order = _uiState.value.activeScene.routingOrder.toMutableList()
         val tmp = order[posA]
         order[posA] = order[posB]
@@ -1028,7 +1070,8 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(activeScene = it.activeScene.copy(routingOrder = order)) }
 
         if (NativeRigBridge.isNativeAvailable()) {
-            NativeRigBridge.setSlotOrder(order[0], order[1], order[2], order[3])
+            NativeRigBridge.setSlotOrder(order.take(MAX_NATIVE_SLOTS)
+                .map { it.coerceIn(0, MAX_NATIVE_SLOTS - 1) }.toIntArray())
         }
     }
 
@@ -1040,10 +1083,10 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(searchQuery = query) }
     }
 
-    fun importNamFromSaf(uri: Uri, targetCategory: NamCategory = NamCategory.IMPORTADOS) {
+    fun importNamFromSaf(uri: Uri, targetCategory: NamCategory = NamCategory.IMPORTADOS, gearType: GearType = GearType.UNKNOWN) {
         viewModelScope.launch(Dispatchers.IO) {
             val resolvedCat = if (targetCategory.isAssignable) targetCategory else NamCategory.IMPORTADOS
-            val imported = storage.importFromDocumentUri(uri, resolvedCat)
+            val imported = storage.importFromDocumentUri(uri, resolvedCat, gearType)
             if (imported.isNotEmpty()) {
                 val updated = imported + _uiState.value.acervoItems
                 storage.saveAcervo(updated)
@@ -1060,10 +1103,10 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun importFolderFromSaf(treeUri: Uri, targetCategory: NamCategory = NamCategory.IMPORTADOS) {
+    fun importFolderFromSaf(treeUri: Uri, targetCategory: NamCategory = NamCategory.IMPORTADOS, gearType: GearType = GearType.UNKNOWN) {
         viewModelScope.launch(Dispatchers.IO) {
             val resolvedCat = if (targetCategory.isAssignable) targetCategory else NamCategory.IMPORTADOS
-            val imported = storage.importFromTreeUri(treeUri, resolvedCat)
+            val imported = storage.importFromTreeUri(treeUri, resolvedCat, gearType)
             if (imported.isNotEmpty()) {
                 val updated = imported + _uiState.value.acervoItems
                 storage.saveAcervo(updated)
@@ -1280,19 +1323,22 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
             io.inputEqEnabled, io.lowDb, io.midDb, io.highDb
         )
         NativeRigBridge.setSlotOrder(
-            scene.routingOrder[0], scene.routingOrder[1],
-            scene.routingOrder[2], scene.routingOrder[3]
+            scene.routingOrder.take(MAX_NATIVE_SLOTS)
+                .map { it.coerceIn(0, MAX_NATIVE_SLOTS - 1) }
+                .toIntArray()
         )
         scene.slots.forEach { slot ->
+            // UI may expose more cards than native slots; fold them into range.
+            val nativeSlot = slot.slotIndex % MAX_NATIVE_SLOTS
             NativeRigBridge.setSlotConfig(
-                slot.slotIndex,
+                nativeSlot,
                 slot.moduleType.nativeValue,
                 slot.bypassState.nativeValue,
                 slot.gateEnabled,
                 slot.gateThresholdDb
             )
             KnobIndex.entries.forEach { knob ->
-                NativeRigBridge.setSlotKnob(slot.slotIndex, knob.index, slot.knobValue(knob))
+                NativeRigBridge.setSlotKnob(nativeSlot, knob.index, slot.knobValue(knob))
             }
             val path = slot.namFilePath
             if (!path.isNullOrBlank()) {
@@ -1302,11 +1348,11 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
                     } >= 2)
                 ) 0.5f else slot.slimmableSize
                 viewModelScope.launch(Dispatchers.IO) {
-                    NativeRigBridge.setSlotSlimmableSize(slot.slotIndex, desiredSize)
-                    NativeRigBridge.loadSlotNamFromFile(slot.slotIndex, path, 48000.0)
+                    NativeRigBridge.setSlotSlimmableSize(nativeSlot, desiredSize)
+                    NativeRigBridge.loadSlotNamFromFile(nativeSlot, path, 48000.0)
                 }
             } else {
-                NativeRigBridge.clearSlotNamModel(slot.slotIndex)
+                NativeRigBridge.clearSlotNamModel(nativeSlot)
             }
         }
         applyAdaptivePolicy()

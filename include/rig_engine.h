@@ -30,13 +30,15 @@ public:
     void setSlotBypass(int32_t slotIndex, SlotBypassState state) noexcept;
     void setSlotKnob(int32_t slotIndex, int32_t knobIndex, float valueDb) noexcept;
     void setSlotGate(int32_t slotIndex, bool enabled, float thresholdDb) noexcept;
-    void setSlotEqEnabled(int32_t slotIndex, bool enabled) noexcept;
 
     // Unified Chain and DSP effects
     void setUnifiedChainOrder(const int32_t* nodeIds, int32_t count) noexcept;
     void setDspChorusParams(bool enabled, float rateHz, float depth, float tone, float mix) noexcept;
     void setDspDelayParams(bool enabled, float timeMs, float feedback, float tone, float mix) noexcept;
     void setDspReverbParams(bool enabled, float decaySec, float tone, float mix) noexcept;
+    void setDspCompressorParams(bool enabled, float thresholdDb, float ratio,
+                                float attackMs, float releaseMs, float makeupDb,
+                                float kneeDb, float mix) noexcept;
     void triggerMicroFade() noexcept;
 
     // Control/UI thread only: atomically swaps slot's NAM model and retires the previous one.
@@ -65,6 +67,7 @@ private:
     ChorusEffect chorus_;
     DelayEffect delay_;
     ReverbEffect reverb_;
+    CompressorEffect compressor_;
 
     ThreeBandTonestack inputTonestack_;
     std::array<ThreeBandTonestack, MAX_SLOTS> slotEqs_;

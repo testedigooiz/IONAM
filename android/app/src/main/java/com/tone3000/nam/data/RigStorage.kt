@@ -6,6 +6,9 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import com.tone3000.nam.model.ChainNode
 import com.tone3000.nam.model.ChorusParams
+import com.tone3000.nam.model.GearType
+import com.tone3000.nam.model.CompressorParams
+import com.tone3000.nam.model.CompressorProfile
 import com.tone3000.nam.model.DelayParams
 import com.tone3000.nam.model.DspEffectKind
 import com.tone3000.nam.model.DspEffectsState
@@ -68,7 +71,8 @@ class RigStorage(private val context: Context) {
                     groupId = obj.optString("groupId").takeIf { it.isNotBlank() && it != "null" },
                     groupTitle = obj.optString("groupTitle").takeIf { it.isNotBlank() && it != "null" },
                     variantLabel = obj.optString("variantLabel").takeIf { it.isNotBlank() && it != "null" } ?: name,
-                    isFavorite = obj.optBoolean("isFavorite", false)
+                    isFavorite = obj.optBoolean("isFavorite", false),
+                    gearType = GearType.fromName(obj.optString("gearType", "").takeIf { it.isNotBlank() && it != "null" })
                 )
             }.filter { it.filePath.isNotBlank() && File(it.filePath).exists() }
         }.getOrDefault(emptyList())
@@ -88,6 +92,7 @@ class RigStorage(private val context: Context) {
                 put("groupTitle", item.groupTitle ?: JSONObject.NULL)
                 put("variantLabel", item.variantLabel)
                 put("isFavorite", item.isFavorite)
+                put("gearType", item.gearType.name)
             })
         }
         acervoFile.writeText(arr.toString(2))
@@ -99,15 +104,16 @@ class RigStorage(private val context: Context) {
      */
     fun importFromDocumentUri(
         uri: Uri,
-        targetCategory: NamCategory = NamCategory.IMPORTADOS
+        targetCategory: NamCategory = NamCategory.IMPORTADOS,
+        gearType: GearType = GearType.UNKNOWN
     ): List<NamAssetItem> {
         val displayName = resolveDisplayName(uri) ?: "imported_${System.currentTimeMillis()}.nam"
         val resolvedCat = if (targetCategory.isAssignable) targetCategory else NamCategory.IMPORTADOS
 
         return if (displayName.endsWith(".zip", ignoreCase = true)) {
-            importZipStream(uri, displayName, resolvedCat)
+            importZipStream(uri, displayName, resolvedCat, gearType)
         } else {
-            val single = importSingleNamStream(uri, displayName, resolvedCat, null, null)
+            val single = importSingleNamStream(uri, displayName, resolvedCat, null, null, gearType)
             if (single != null) listOf(single) else emptyList()
         }
     }
@@ -118,14 +124,15 @@ class RigStorage(private val context: Context) {
      */
     fun importFromTreeUri(
         treeUri: Uri,
-        targetCategory: NamCategory = NamCategory.IMPORTADOS
+        targetCategory: NamCategory = NamCategory.IMPORTADOS,
+        gearType: GearType = GearType.UNKNOWN
     ): List<NamAssetItem> {
         val resolvedCat = if (targetCategory.isAssignable) targetCategory else NamCategory.IMPORTADOS
         val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
             ?: return emptyList()
         val rootFolderName = rootDocId.substringAfterLast('/').substringAfterLast(':').ifBlank { "Pasta" }
         val imported = mutableListOf<NamAssetItem>()
-        traverseTreeDocument(treeUri, rootDocId, rootFolderName, resolvedCat, imported)
+        traverseTreeDocument(treeUri, rootDocId, rootFolderName, resolvedCat, imported, gearType)
         return imported
     }
 
@@ -134,7 +141,8 @@ class RigStorage(private val context: Context) {
         parentDocId: String,
         folderTitle: String,
         category: NamCategory,
-        out: MutableList<NamAssetItem>
+        out: MutableList<NamAssetItem>,
+        gearType: GearType = GearType.UNKNOWN
     ) {
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
         val projection = arrayOf(
@@ -167,7 +175,8 @@ class RigStorage(private val context: Context) {
     private fun importZipStream(
         uri: Uri,
         zipDisplayName: String,
-        category: NamCategory
+        category: NamCategory,
+        gearType: GearType = GearType.UNKNOWN
     ): List<NamAssetItem> {
         val zipTitle = zipDisplayName.removeSuffix(".zip").trim().ifBlank { "Pack" }
         val safeZipDir = sanitizeSegment(zipTitle)
@@ -201,7 +210,8 @@ class RigStorage(private val context: Context) {
                                     modelWeightBadge = profile.weightBadge,
                                     groupId = groupId,
                                     groupTitle = zipTitle,
-                                    variantLabel = NamGrouping.deriveShortVariantLabel(cleanTitle, zipTitle)
+                                    variantLabel = NamGrouping.deriveShortVariantLabel(cleanTitle, zipTitle),
+                                    gearType = gearType
                                 )
                             )
                         }
@@ -219,7 +229,8 @@ class RigStorage(private val context: Context) {
         displayName: String,
         category: NamCategory,
         groupId: String?,
-        groupTitle: String?
+        groupTitle: String?,
+        gearType: GearType = GearType.UNKNOWN
     ): NamAssetItem? {
         val safeBase = sanitizeSegment(displayName)
         val finalName = if (safeBase.endsWith(".nam", ignoreCase = true)) safeBase else "$safeBase.nam"
@@ -250,7 +261,8 @@ class RigStorage(private val context: Context) {
                 modelWeightBadge = profile.weightBadge,
                 groupId = groupId,
                 groupTitle = groupTitle,
-                variantLabel = variant
+                variantLabel = variant,
+                gearType = gearType
             )
         }.getOrNull()
     }
@@ -362,6 +374,16 @@ class RigStorage(private val context: Context) {
                 put("decaySec", scene.dspEffects.reverb.decaySec.toDouble())
                 put("tone", scene.dspEffects.reverb.tone.toDouble())
                 put("mix", scene.dspEffects.reverb.mix.toDouble())
+            })
+            put("compressor", JSONObject().apply {
+                put("thresholdDb", scene.dspEffects.compressor.thresholdDb.toDouble())
+                put("ratio", scene.dspEffects.compressor.ratio.toDouble())
+                put("attackMs", scene.dspEffects.compressor.attackMs.toDouble())
+                put("releaseMs", scene.dspEffects.compressor.releaseMs.toDouble())
+                put("makeupDb", scene.dspEffects.compressor.makeupDb.toDouble())
+                put("kneeDb", scene.dspEffects.compressor.kneeDb.toDouble())
+                put("mix", scene.dspEffects.compressor.mix.toDouble())
+                put("profile", scene.dspEffects.compressorProfile.name)
             })
         })
         put("activeSubScene", scene.activeSubScene)
@@ -478,6 +500,33 @@ class RigStorage(private val context: Context) {
             val ch = fxObj.optJSONObject("chorus")
             val dl = fxObj.optJSONObject("delay")
             val rv = fxObj.optJSONObject("reverb")
+            val cp = fxObj.optJSONObject("compressor")
+            // A saved scene from before profiles existed has custom values;
+            // treat it as CUSTOM instead of silently forcing MEDIUM values.
+            val hasStoredProfile = cp?.has("profile") == true &&
+                !cp.isNull("profile")
+            val storedProfileName = if (hasStoredProfile) cp?.optString("profile", "") ?: "" else ""
+            val resolvedProfile = when {
+                cp == null -> CompressorProfile.MEDIUM
+                !hasStoredProfile -> CompressorProfile.CUSTOM
+                else -> CompressorProfile.entries.firstOrNull { it.name == storedProfileName }
+                    ?: CompressorProfile.MEDIUM
+            }
+            val storedCompressor = if (cp != null) CompressorParams(
+                thresholdDb = cp.optDouble("thresholdDb", -18.0).toFloat().coerceIn(-40f, 0f),
+                ratio = cp.optDouble("ratio", 4.0).toFloat().coerceIn(1f, 12f),
+                attackMs = cp.optDouble("attackMs", 3.0).toFloat().coerceIn(0.5f, 30f),
+                releaseMs = cp.optDouble("releaseMs", 120.0).toFloat().coerceIn(40f, 300f),
+                makeupDb = cp.optDouble("makeupDb", 4.0).toFloat().coerceIn(0f, 18f),
+                kneeDb = cp.optDouble("kneeDb", 6.0).toFloat().coerceIn(0f, 12f),
+                mix = cp.optDouble("mix", 1.0).toFloat().coerceIn(0f, 1f)
+            ) else CompressorParams()
+            // A named profile always wins: the chip and the knobs must agree.
+            val effectiveCompressor = if (resolvedProfile != CompressorProfile.CUSTOM) {
+                resolvedProfile.preset
+            } else {
+                storedCompressor
+            }
             DspEffectsState(
                 chorus = if (ch != null) ChorusParams(
                     rateHz = ch.optDouble("rateHz", 0.8).toFloat().coerceIn(0.2f, 5.0f),
@@ -495,7 +544,9 @@ class RigStorage(private val context: Context) {
                     decaySec = rv.optDouble("decaySec", 1.6).toFloat().coerceIn(0.5f, 6.0f),
                     tone = rv.optDouble("tone", 0.55).toFloat().coerceIn(0f, 1f),
                     mix = rv.optDouble("mix", 0.20).toFloat().coerceIn(0f, 1f)
-                ) else ReverbParams()
+                ) else ReverbParams(),
+                compressor = effectiveCompressor,
+                compressorProfile = resolvedProfile
             )
         } else DspEffectsState()
 

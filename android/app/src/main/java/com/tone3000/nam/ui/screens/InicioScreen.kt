@@ -83,7 +83,6 @@ fun InicioScreen(
     uiState: RigUiState,
     telemetry: TelemetrySnapshot,
     onToggleEngine: () -> Unit,
-    onRequestMicrophone: (() -> Unit) -> Unit,
     onSetTunerState: (Boolean, Boolean) -> Unit,
     onCreateNewScene: () -> Unit,
     onOpenAcervo: () -> Unit,
@@ -500,7 +499,7 @@ fun InicioScreen(
                             modifier = Modifier.size(24.dp)
                         )
                     },
-                    onClick = { onRequestMicrophone { showTunerSheet = true } },
+                    onClick = { showTunerSheet = true },
                     modifier = Modifier.weight(1f)
                 )
                 HudShortcutCard(
@@ -522,7 +521,7 @@ fun InicioScreen(
     }
 
     if (isLandscape) {
-        // Landscape Mode: Invertido - Esquerda: ÁUDIO I/O + CENAS SALVAS | Direita: STANDBY + MASTER I/O + SHORTCUTS
+        // Landscape Mode: 2 Subcolumns with balanced height
         Row(
             modifier = Modifier
                 .fillMaxSize()
@@ -530,7 +529,19 @@ fun InicioScreen(
                 .padding(10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Left Subcolumn: ÁUDIO I/O • ROTEAMENTO + SAVED SCENES
+            // Left Subcolumn: STANDBY + MASTER I/O & TONE STACK + SHORTCUTS
+            LazyColumn(
+                modifier = Modifier
+                    .weight(0.52f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item { standbyCardContent() }
+                item { masterIoCardContent() }
+                item { shortcutsPanelContent() }
+            }
+
+            // Right Subcolumn: ÁUDIO I/O • ROTEAMENTO (INPUT & OUTPUT together) + SAVED SCENES
             LazyColumn(
                 modifier = Modifier
                     .weight(0.48f)
@@ -624,18 +635,6 @@ fun InicioScreen(
                         }
                     }
                 }
-            }
-
-            // Right Subcolumn: STANDBY + MASTER I/O & TONE STACK + SHORTCUTS
-            LazyColumn(
-                modifier = Modifier
-                    .weight(0.52f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item { standbyCardContent() }
-                item { masterIoCardContent() }
-                item { shortcutsPanelContent() }
             }
         }
     } else {

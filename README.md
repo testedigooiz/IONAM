@@ -1,8 +1,8 @@
 # IONAM — APK de teste
 
-Versão principal, derivada do projeto Antigravity.
+Versão de desenvolvimento, derivada da Work Buddy.
 
-Requisitos: JDK 17, Android SDK Platform 36, Build Tools 35.0.0, NDK 27.0.12077973 e CMake 3.22.1. O Android Studio pode instalar esses componentes pelo SDK Manager. O primeiro build precisa de conexão para baixar o Gradle e as dependências Maven.
+Requisitos: JDK 17, Android SDK Platform 35, Build Tools 34.0.0, NDK 27.0.12077973 e CMake 3.22.1. O Android Studio pode instalar esses componentes pelo SDK Manager. O primeiro build precisa de conexão para baixar o Gradle e as dependências Maven.
 
 Abra a pasta android no Android Studio ou defina ANDROID_HOME com o caminho local do SDK. Execute no Windows:
 
@@ -22,10 +22,8 @@ Para usar CMake e Ninja instalados fora do SDK, configure cmake.dir no android/l
 
 ## Fontes e licenças de terceiros
 
-Os avisos do NAM Core, AudioDSPTools, Eigen e nlohmann/json ficam em third_party/NeuralAmpModelerCore. O texto da licença Apache 2.0 do Oboe 1.9.3 fica em third_party/Oboe. O build usa o FFT padrão do Eigen, baseado em kissfft. As árvores de testes e benchmarks das dependências ficam fora deste projeto.
+Os avisos do NAM Core, AudioDSPTools, Eigen e nlohmann/json ficam em third_party/NeuralAmpModelerCore. O texto da licença Apache 2.0 do Oboe 1.9.0 fica em third_party/Oboe. O build usa o FFT padrão do Eigen, baseado em kissfft. As árvores de testes e benchmarks das dependências ficam fora deste projeto.
 
 Ao distribuir um APK, informe aos destinatários como obter o código correspondente dos componentes cobertos pela MPL 2.0, que está nesta árvore de código. Conserve os avisos e textos de licença junto à distribuição.
 
 Para distribuir o APK de teste com todos os arquivos, na pasta android, execute gradlew.bat :app:packageDebugDistribution (Windows) ou sh ./gradlew :app:packageDebugDistribution (Linux/macOS). Envie android/app/build/outputs/distribution/ionam-debug-distribution.zip. O APK também contém uma cópia do fonte correspondente em assets/third-party/eigen-source.zip.
-
-Para gerar um AAB de publicação, consulte docs/play-store/PUBLICACAO.txt. A política para hospedar está em docs/play-store/privacidade.html.

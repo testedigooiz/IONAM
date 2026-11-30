@@ -46,14 +46,22 @@ object NativeRigBridge {
         gateThreshDb: Float
     )
 
-    external fun setSlotEqEnabled(slotIdx: Int, eqEnabled: Boolean)
-
     external fun setSlotKnob(slotIdx: Int, knobIdx: Int, valueDb: Float)
-    external fun setSlotOrder(pos0: Int, pos1: Int, pos2: Int, pos3: Int)
+    external fun setSlotOrder(order: IntArray)
     external fun setUnifiedChainOrder(nodeIds: IntArray)
     external fun setDspChorusParams(enabled: Boolean, rateHz: Float, depth: Float, tone: Float, mix: Float)
     external fun setDspDelayParams(enabled: Boolean, timeMs: Float, feedback: Float, tone: Float, mix: Float)
     external fun setDspReverbParams(enabled: Boolean, decaySec: Float, tone: Float, mix: Float)
+    external fun setDspCompressorParams(
+        enabled: Boolean,
+        thresholdDb: Float,
+        ratio: Float,
+        attackMs: Float,
+        releaseMs: Float,
+        makeupDb: Float,
+        kneeDb: Float,
+        mix: Float
+    )
 
     external fun loadSlotNamFromFile(slotIdx: Int, filePath: String, sampleRate: Double): Boolean
     external fun loadSlotNamFromJson(slotIdx: Int, jsonText: String, sampleRate: Double): Boolean

@@ -539,227 +539,256 @@ fun RackModuleCard(
     isCompact: Boolean = false
 ) {
     val isBypassed = slot.bypassState != SlotBypassState.ACTIVE
-    val borderColor = if (isSelected) category.accentColor else Color(0xFF4B5563)
+    // Borda do card: 1.2.dp na cor da categoria; 2.dp quando selecionado.
+    val borderColor = if (isSelected) category.accentColor else category.accentColor.copy(alpha = 0.70f)
     val borderWidth = if (isSelected) 2.dp else 1.2.dp
 
     val profileBadge = when {
-        slot.dspKind != null -> "DSP"
+        slot.dspKind != null -> "FX"
         category == CenasCategory.CAB_IR -> "IR"
         slot.namModelWeightBadge?.contains("SLIM", ignoreCase = true) == true -> "SLIM"
         slot.namModelWeightBadge?.contains("LITE", ignoreCase = true) == true -> "LITE"
-        else -> "NAM"
+        slot.namModelWeightBadge?.contains("FULL", ignoreCase = true) == true -> "FULL"
+        else -> "FULL"
     }
 
-    val modelTitle = slot.namModelName ?: slot.title
-    val chassisBgColor = if (isBypassed) Color(0xFF1E222A) else category.chassisBg
-    val chassisGradEnd = if (isBypassed) Color(0xFF121418) else category.chassisGradientEnd
+    val techLabel = when {
+        slot.dspKind != null -> "DSP•FX"
+        category == CenasCategory.CAB_IR -> "IR•WAV"
+        slot.namModelWeightBadge?.contains("A1", ignoreCase = true) == true -> "A1"
+        slot.namModelWeightBadge?.contains("A2", ignoreCase = true) == true -> "A2"
+        profileBadge == "SLIM" -> "NAM"
+        else -> "A2"
+    }
 
-    // Carcaça inteiriça de metal/stompbox
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = chassisBgColor,
-        border = BorderStroke(borderWidth, borderColor),
-        shadowElevation = if (isSelected) 8.dp else 3.dp,
+    val chassisGradient = Brush.verticalGradient(
+        colors = listOf(category.chassisBg, category.chassisGradientEnd)
+    )
+
+    Column(
         modifier = modifier
-            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(chassisGradient)
+            .border(borderWidth, borderColor, RoundedCornerShape(6.dp))
             .clickable { onSelect() }
     ) {
-        Column(
+        // FAIXA 1 — Cabeçalho Técnico (ícone, #N CATEGORIA, rótulo técnico, ✕)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            chassisBgColor,
-                            chassisGradEnd
-                        )
-                    )
-                )
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .height(30.dp)
+                .background(category.chassisBg.copy(alpha = 0.85f))
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // TOPO DO PEDAL: 4 Parafusos de fixação nos cantos + LED Jewel Real + Badge Técnico
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                CategoryVectorIcon(
+                    category = category,
+                    tint = category.accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "#${index + 1} ${category.label}",
+                    color = CenasTextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = techLabel,
+                    color = Color(0xFFD1D5DB),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                // Botão Remover (✕)
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(CenasContainerBg)
+                        .border(1.dp, category.accentColor, RoundedCornerShape(4.dp))
+                        .clickable { onRemove() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    HexBoltScrew(modifier = Modifier.size(12.dp))
-                    VintageJewelLed(
-                        isOn = !isBypassed,
-                        ledColor = category.accentColor,
-                        modifier = Modifier.size(15.dp)
-                    )
                     Text(
-                        text = "#${index + 1} ${category.label}",
-                        color = if (!isBypassed) category.accentColor else CenasTextSecondary,
+                        text = "✕",
+                        color = CenasTextPrimary,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.sp
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    // Badge de Tecnologia metálico
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFF111827).copy(alpha = 0.8f))
-                            .border(1.dp, if (!isBypassed) category.accentColor.copy(alpha = 0.5f) else Color(0xFF374151), RoundedCornerShape(4.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = profileBadge,
-                            color = if (!isBypassed) category.accentColor else CenasTextMuted,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-
-                    // Botão ✕ de remoção
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF111827))
-                            .border(1.dp, Color(0xFF374151), CircleShape)
-                            .clickable { onRemove() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = "✕", color = CenasTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    HexBoltScrew(modifier = Modifier.size(12.dp))
-                }
             }
+        }
 
-            // CORPO CENTRAL DO PEDAL: Serigrafia Industrial Vintage em Alto Relevo
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = if (!isBypassed) category.fillColor.copy(alpha = 0.25f) else Color(0xFF181B20),
-                border = BorderStroke(1.dp, if (!isBypassed) category.accentColor.copy(alpha = 0.40f) else Color(0xFF2E3440)),
+        // Divisor Faixa 1 / Faixa 2
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(borderColor)
+        )
+
+        // FAIXA 2 — Modelo + ATIVO/BYPASS + Badge (formato original, uma linha)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            // Bloco A — Nome do Modelo
+            val modelName = slot.namModelName ?: slot.title
+            val blocoABg = if (isBypassed) CenasElevatedBg else category.fillColor
+            val blocoATextColor = if (isBypassed) CenasTextSecondary else category.textColor
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp)
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .alpha(if (isBypassed) 0.28f else 1f)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(blocoABg)
+                    .clickable { onSelect() }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = modelTitle.uppercase(),
-                            color = if (!isBypassed) Color.White else CenasTextSecondary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            letterSpacing = 0.8.sp
-                        )
-                        Text(
-                            text = if (isBypassed) "TRUE BYPASS • DESLIGADO" else "PROCESSING • ATIVO",
-                            color = if (!isBypassed) category.accentColor else CenasTextMuted,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                    }
-
-                    // Ícone da Categoria em Metal Escovado
-                    CategoryVectorIcon(
-                        category = category,
-                        tint = if (!isBypassed) category.accentColor else CenasTextMuted,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                Text(
+                    text = modelName,
+                    color = blocoATextColor,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            // BASE DO PEDAL: Footswitch Cromado Real de Pisada + Controles de Reordenação
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            // Bloco B — ATIVO / BYPASS
+            val blocoBBorder = if (isBypassed) {
+                BorderStroke(1.dp, Color(0xFF4B5563))
+            } else {
+                BorderStroke(
+                    1.5.dp,
+                    if (category == CenasCategory.AMP || category == CenasCategory.HEAD) Color(0xFF111317) else Color(0xFFFFFFFF)
+                )
+            }
+            val blocoBBg = if (isBypassed) CenasContainerBg else category.fillColor
+            val blocoBTextColor = if (isBypassed) CenasTextSecondary else category.textColor
+            Box(
+                modifier = Modifier
+                    .width(68.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(blocoBBg)
+                    .border(blocoBBorder.width, blocoBBorder.brush, RoundedCornerShape(4.dp))
+                    .clickable { onToggleBypass() },
+                contentAlignment = Alignment.Center
             ) {
-                // Seta Mover para Esquerda/Cima
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF1F242D))
-                        .border(1.dp, Color(0xFF374151), RoundedCornerShape(6.dp))
-                        .clickable(enabled = !isFirst) { onMovePrev() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "◀",
-                        color = if (!isFirst) category.accentColor else Color(0xFF4B5563),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                Text(
+                    text = if (isBypassed) "BYPASS" else "ATIVO",
+                    color = blocoBTextColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
 
-                // FOOTSWITCH MECÂNICO CENTRAL (Bypass Real)
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF181B22),
-                    border = BorderStroke(1.5.dp, if (!isBypassed) category.accentColor else Color(0xFF4B5563)),
-                    modifier = Modifier
-                        .height(38.dp)
-                        .weight(1f)
-                        .padding(horizontal = 10.dp)
-                        .clickable { onToggleBypass() }
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        AnalogFootSwitch(
-                            isActive = !isBypassed,
-                            accentColor = category.accentColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isBypassed) "BYPASS" else "ATIVO",
-                            color = if (!isBypassed) Color.White else CenasTextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.2.sp
-                        )
-                    }
-                }
+            // Bloco C — Badge Único de Perfil
+            Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(CenasRootBg)
+                    .border(1.dp, category.accentColor, RoundedCornerShape(4.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = profileBadge,
+                    color = CenasTextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
 
-                // Seta Mover para Direita/Baixo
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF1F242D))
-                        .border(1.dp, Color(0xFF374151), RoundedCornerShape(6.dp))
-                        .clickable(enabled = !isLast) { onMoveNext() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "▶",
-                        color = if (!isLast) category.accentColor else Color(0xFF4B5563),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+        // Divisor Faixa 2 / Faixa 3
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(borderColor)
+        )
+
+        // FAIXA 3 — Setas em barra larga: metade esquerda e metade direita
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp)
+                .background(CenasRootBg)
+                .padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val leftActive = !isFirst
+            val rightActive = !isLast
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (leftActive) category.fillColor else CenasContainerBg)
+                    .border(1.dp, if (leftActive) category.accentColor else CenasBorder, RoundedCornerShape(4.dp))
+                    .clickable(enabled = leftActive) { onMovePrev() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "⬅",
+                    color = if (leftActive) category.textColor else CenasTextMuted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (rightActive) category.fillColor else CenasContainerBg)
+                    .border(1.dp, if (rightActive) category.accentColor else CenasBorder, RoundedCornerShape(4.dp))
+                    .clickable(enabled = rightActive) { onMoveNext() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "➡",
+                    color = if (rightActive) category.textColor else CenasTextMuted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
     }
@@ -843,11 +872,6 @@ fun RackModuleCardLandscape(
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     softWrap = false
-                )
-                VintageJewelLed(
-                    isOn = !isBypassed,
-                    ledColor = category.accentColor,
-                    modifier = Modifier.size(9.dp)
                 )
                 Text(
                     text = techLabel,
@@ -943,25 +967,15 @@ fun RackModuleCardLandscape(
                     .padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    AnalogFootSwitch(
-                        isActive = !isBypassed,
-                        accentColor = category.accentColor,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = if (isBypassed) "BYP" else "ON",
-                        color = blocoBTextColor,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                Text(
+                    text = if (isBypassed) "BYPASS" else "ATIVO",
+                    color = blocoBTextColor,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
 
             Box(
@@ -993,60 +1007,51 @@ fun RackModuleCardLandscape(
                 .background(borderColor)
         )
 
-        // FAIXA 3 — Barra Ergonômica de Reordenação (height = 28.dp, espaço real e setas livres)
+        // FAIXA 3 — Setas em barra larga: metade esquerda e metade direita
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(28.dp)
-                .background(category.chassisGradientEnd.copy(alpha = 0.85f))
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .height(32.dp)
+                .background(CenasRootBg)
+                .padding(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val leftActive = !isFirst
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(if (leftActive) category.fillColor else category.fillColor.copy(alpha = 0.28f))
-                    .border(1.dp, if (leftActive) category.accentColor else category.accentColor.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
-                    .clickable(enabled = leftActive) { onMovePrev() },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "◀",
-                    color = if (leftActive) Color.White else Color.White.copy(alpha = 0.40f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-
-            Spacer(modifier = Modifier.width(4.dp))
-            Box(
-                modifier = Modifier
-                    .width(1.5.dp)
-                    .height(16.dp)
-                    .background(category.accentColor.copy(alpha = 0.5f))
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-
             val rightActive = !isLast
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (rightActive) category.fillColor else category.fillColor.copy(alpha = 0.28f))
-                    .border(1.dp, if (rightActive) category.accentColor else category.accentColor.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                    .background(if (leftActive) category.fillColor else CenasContainerBg)
+                    .border(1.dp, if (leftActive) category.accentColor else CenasBorder, RoundedCornerShape(4.dp))
+                    .clickable(enabled = leftActive) { onMovePrev() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "◀",
+                    color = if (leftActive) category.textColor else CenasTextMuted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (rightActive) category.fillColor else CenasContainerBg)
+                    .border(1.dp, if (rightActive) category.accentColor else CenasBorder, RoundedCornerShape(4.dp))
                     .clickable(enabled = rightActive) { onMoveNext() },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "▶",
-                    color = if (rightActive) Color.White else Color.White.copy(alpha = 0.40f),
-                    fontSize = 11.sp,
+                    color = if (rightActive) category.textColor else CenasTextMuted,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false

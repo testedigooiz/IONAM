@@ -1,10 +1,13 @@
 package com.tone3000.nam
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -13,8 +16,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,9 +69,11 @@ import com.tone3000.nam.model.AppTab
 import com.tone3000.nam.model.OrientationLock
 import com.tone3000.nam.model.RouteChangePolicy
 import com.tone3000.nam.ui.components.CenasNavIcon
+import com.tone3000.nam.ui.components.MinimalHudLight
 import com.tone3000.nam.ui.components.tactileMechanicalPress
 import com.tone3000.nam.ui.i18n.resolveCordexStrings
 import com.tone3000.nam.ui.screens.AcervoScreen
+import com.tone3000.nam.ui.screens.light.CenasLightScreen
 import com.tone3000.nam.ui.screens.CenasScreen
 import com.tone3000.nam.ui.screens.InicioScreen
 import com.tone3000.nam.ui.screens.MonitorScreen
@@ -83,29 +86,18 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: RigViewModel by viewModels()
 
-    private var pendingMicrophoneAction: (() -> Unit)? = null
-
     private val requestAudioPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        val action = pendingMicrophoneAction
-        pendingMicrophoneAction = null
-        if (granted) action?.invoke()
-    }
-
-    private fun withMicrophonePermission(action: () -> Unit) {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            == PackageManager.PERMISSION_GRANTED
-        ) {
-            action()
-        } else if (pendingMicrophoneAction == null) {
-            pendingMicrophoneAction = action
-            requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
+    ) { /* Permission result handled cleanly before starting full-duplex Oboe stream */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestAudioPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
 
         setContent {
             val uiState by viewModel.uiState.collectAsState()
@@ -121,8 +113,6 @@ class MainActivity : ComponentActivity() {
                 val strings = resolveCordexStrings(uiState.language)
                 val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
                 var showGlobalSettings by remember { mutableStateOf(false) }
-                var showPrivacy by remember { mutableStateOf(false) }
-                var showLicenses by remember { mutableStateOf(false) }
 
                 LaunchedEffect(uiState.orientationLock) {
                     requestedOrientation = when (uiState.orientationLock) {
@@ -173,19 +163,23 @@ class MainActivity : ComponentActivity() {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = String.format(
-                                    Locale.US,
-                                    "48kHz / 240f  DSP %.0f%%  %.1fms",
-                                    telemetry.dspLoadPercent,
-                                    telemetry.latencyMs
-                                ),
-                                color = cordex.textSecondary,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
-                                style = TextStyle(fontFeatureSettings = "tnum")
-                            )
+                            if (uiState.isDarkTheme) {
+                                Text(
+                                    text = String.format(
+                                        Locale.US,
+                                        "48kHz / 240f  DSP %.0f%%  %.1fms",
+                                        telemetry.dspLoadPercent,
+                                        telemetry.latencyMs
+                                    ),
+                                    color = cordex.textSecondary,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                            } else {
+                                MinimalHudLight(dspLoadPercent = telemetry.dspLoadPercent)
+                            }
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = cordex.cardBg,
@@ -232,7 +226,6 @@ class MainActivity : ComponentActivity() {
                                     val icon = when (tab) {
                                         AppTab.INICIO -> Icons.Default.Home
                                         AppTab.CENAS -> Icons.Default.Tune
-                                        AppTab.LIVE -> Icons.Default.LibraryMusic
                                         AppTab.ACERVO -> Icons.Default.LibraryMusic
                                         AppTab.MONITOR -> Icons.Default.MonitorHeart
                                     }
@@ -267,7 +260,6 @@ class MainActivity : ComponentActivity() {
                                                 text = when (tab) {
                                                     AppTab.INICIO -> strings.tabHome
                                                     AppTab.CENAS -> strings.tabScenes
-                                                    AppTab.LIVE -> "LIVE"
                                                     AppTab.ACERVO -> strings.tabLibrary
                                                     AppTab.MONITOR -> strings.tabMonitor
                                                 },
@@ -312,11 +304,7 @@ class MainActivity : ComponentActivity() {
                                         AppTab.INICIO -> InicioScreen(
                                             uiState = uiState,
                                             telemetry = telemetry,
-                                            onToggleEngine = {
-                                                if (uiState.engineRunning) viewModel.toggleEngineRunning()
-                                                else withMicrophonePermission(viewModel::toggleEngineRunning)
-                                            },
-                                            onRequestMicrophone = ::withMicrophonePermission,
+                                            onToggleEngine = viewModel::toggleEngineRunning,
                                             onSetTunerState = viewModel::setTunerState,
                                             onCreateNewScene = viewModel::createNewScene,
                                             onOpenAcervo = { viewModel.selectTab(AppTab.ACERVO) },
@@ -332,46 +320,77 @@ class MainActivity : ComponentActivity() {
                                             onOpenGlobalSettings = { showGlobalSettings = true }
                                         )
 
-                                        AppTab.CENAS -> CenasScreen(
-                                            uiState = uiState,
-                                            onRenameScene = viewModel::renameActiveScene,
-                                            onCreateNewScene = viewModel::createNewScene,
-                                            onCreateNewSceneNamed = viewModel::createNewSceneNamed,
-                                            onSaveScene = viewModel::saveActiveScene,
-                                            onLoadScene = viewModel::loadScene,
-                                            onDeleteScene = viewModel::deleteSavedScene,
-                                            onDeleteCurrentScene = viewModel::deleteCurrentScene,
-                                            onSwitchSubScene = viewModel::switchSubScene,
-                                            onOpenSlotOverlay = viewModel::openSlotOverlay,
-                                            onCloseSlotOverlay = viewModel::closeSlotOverlay,
-                                            onToggleSlotBypass = viewModel::toggleSlotBypass,
-                                            onClearSlot = viewModel::clearSlot,
-                                            onRemoveChainModule = viewModel::removeChainModule,
-                                            onMoveChainModule = viewModel::moveChainModule,
-                                            onUpdateSlotKnob = viewModel::updateSlotKnob,
-                                            onToggleSlotEq = viewModel::toggleSlotEq,
-                                            onUpdateSlotGate = viewModel::updateSlotGate,
-                                            onAssignNamToSlot = viewModel::assignNamToSlot,
-                                            onAssignDspToSlot = viewModel::assignDspToSlot,
-                                            onHotSwapSlotVariant = viewModel::hotSwapSlotVariant,
-                                            onSetSlotSlimmableSize = viewModel::setSlotSlimmableSize,
-                                            onImportNamForSlot = viewModel::importNamForSlot,
-                                            onToggleFavorite = viewModel::toggleAcervoFavorite,
-                                            onSwapRoutingPositions = viewModel::swapRoutingPositions,
-                                            onToggleDspChainNode = viewModel::toggleDspChainNode,
-                                            onToggleDspNodeBypass = viewModel::toggleDspNodeBypass,
-                                            onMoveChainNode = viewModel::moveChainNode,
-                                            onUpdateChorusParams = viewModel::updateChorusParams,
-                                            onUpdateDelayParams = viewModel::updateDelayParams,
-                                            onUpdateReverbParams = viewModel::updateReverbParams
-                                        )
+                                        AppTab.CENAS -> if (uiState.isDarkTheme) {
+                                            CenasScreen(
+                                                uiState = uiState,
+                                                onRenameScene = viewModel::renameActiveScene,
+                                                onCreateNewScene = viewModel::createNewScene,
+                                                onCreateNewSceneNamed = viewModel::createNewSceneNamed,
+                                                onSaveScene = viewModel::saveActiveScene,
+                                                onLoadScene = viewModel::loadScene,
+                                                onDeleteScene = viewModel::deleteSavedScene,
+                                                onDeleteCurrentScene = viewModel::deleteCurrentScene,
+                                                onSwitchSubScene = viewModel::switchSubScene,
+                                                onOpenSlotOverlay = viewModel::openSlotOverlay,
+                                                onCloseSlotOverlay = viewModel::closeSlotOverlay,
+                                                onToggleSlotBypass = viewModel::toggleSlotBypass,
+                                                onClearSlot = viewModel::clearSlot,
+                                                onRemoveChainModule = viewModel::removeChainModule,
+                                                onMoveChainModule = viewModel::moveChainModule,
+                                                onUpdateSlotKnob = viewModel::updateSlotKnob,
+                                                onUpdateSlotGate = viewModel::updateSlotGate,
+                                                onAssignNamToSlot = viewModel::assignNamToSlot,
+                                                onAssignDspToSlot = viewModel::assignDspToSlot,
+                                                onHotSwapSlotVariant = viewModel::hotSwapSlotVariant,
+                                                onSetSlotSlimmableSize = viewModel::setSlotSlimmableSize,
+                                                onImportNamForSlot = viewModel::importNamForSlot,
+                                                onToggleFavorite = viewModel::toggleAcervoFavorite,
+                                                onSwapRoutingPositions = viewModel::swapRoutingPositions,
+                                                onToggleDspChainNode = viewModel::toggleDspChainNode,
+                                                onToggleDspNodeBypass = viewModel::toggleDspNodeBypass,
+                                                onMoveChainNode = viewModel::moveChainNode,
+                                                onUpdateChorusParams = viewModel::updateChorusParams,
+                                                onUpdateDelayParams = viewModel::updateDelayParams,
+                                                onUpdateReverbParams = viewModel::updateReverbParams,
+                                            )
+                                        } else {
+                                            CenasLightScreen(
+                                                uiState = uiState,
+                                                onRenameScene = viewModel::renameActiveScene,
+                                                onCreateNewScene = viewModel::createNewScene,
+                                                onCreateNewSceneNamed = viewModel::createNewSceneNamed,
+                                                onSaveScene = viewModel::saveActiveScene,
+                                                onLoadScene = viewModel::loadScene,
+                                                onDeleteScene = viewModel::deleteSavedScene,
+                                                onDeleteCurrentScene = viewModel::deleteCurrentScene,
+                                                onSwitchSubScene = viewModel::switchSubScene,
+                                                onOpenSlotOverlay = viewModel::openSlotOverlay,
+                                                onCloseSlotOverlay = viewModel::closeSlotOverlay,
+                                                onToggleSlotBypass = viewModel::toggleSlotBypass,
+                                                onClearSlot = viewModel::clearSlot,
+                                                onRemoveChainModule = viewModel::removeChainModule,
+                                                onMoveChainModule = viewModel::moveChainModule,
+                                                onUpdateSlotKnob = viewModel::updateSlotKnob,
+                                                onUpdateSlotGate = viewModel::updateSlotGate,
+                                                onAssignNamToSlot = viewModel::assignNamToSlot,
+                                                onAssignDspToSlot = viewModel::assignDspToSlot,
+                                                onHotSwapSlotVariant = viewModel::hotSwapSlotVariant,
+                                                onSetSlotSlimmableSize = viewModel::setSlotSlimmableSize,
+                                                onImportNamForSlot = viewModel::importNamForSlot,
+                                                onToggleFavorite = viewModel::toggleAcervoFavorite,
+                                                onSwapRoutingPositions = viewModel::swapRoutingPositions,
+                                                onToggleDspChainNode = viewModel::toggleDspChainNode,
+                                                onToggleDspNodeBypass = viewModel::toggleDspNodeBypass,
+                                                onMoveChainNode = viewModel::moveChainNode,
+                                                onUpdateChorusParams = viewModel::updateChorusParams,
+                                                onUpdateDelayParams = viewModel::updateDelayParams,
+                                                onUpdateReverbParams = viewModel::updateReverbParams,
+                                                onUpdateCompressorParams = viewModel::updateCompressorParams,
+                                                onSelectCompressorProfile = viewModel::setCompressorProfile
+                                            )
+                                        }
 
-                                        AppTab.LIVE -> com.tone3000.nam.ui.screens.LiveScreen(
-                                            uiState = uiState,
-                                            onSwitchSubScene = viewModel::switchSubScene
-                                        )
-
-                                        AppTab.ACERVO -> AcervoScreen(
+AppTab.ACERVO -> AcervoScreen(
                                             uiState = uiState,
                                             onSelectCategory = viewModel::selectCategory,
                                             onSearchQueryChange = viewModel::updateSearchQuery,
@@ -421,7 +440,6 @@ class MainActivity : ComponentActivity() {
                                 val icon = when (tab) {
                                     AppTab.INICIO -> Icons.Default.Home
                                     AppTab.CENAS -> Icons.Default.Tune
-                                    AppTab.LIVE -> Icons.Default.LibraryMusic
                                     AppTab.ACERVO -> Icons.Default.LibraryMusic
                                     AppTab.MONITOR -> Icons.Default.MonitorHeart
                                 }
@@ -457,7 +475,6 @@ class MainActivity : ComponentActivity() {
                                             text = when (tab) {
                                                 AppTab.INICIO -> strings.tabHome
                                                 AppTab.CENAS -> strings.tabScenes
-                                                AppTab.LIVE -> "LIVE"
                                                 AppTab.ACERVO -> strings.tabLibrary
                                                 AppTab.MONITOR -> strings.tabMonitor
                                             },
@@ -472,39 +489,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    if (showLicenses) {
-                        AlertDialog(
-                            onDismissRequest = { showLicenses = false },
-                            title = { Text(getString(R.string.third_party_title)) },
-                            text = {
-                                Text(
-                                    text = getString(R.string.third_party_summary),
-                                    modifier = Modifier.verticalScroll(rememberScrollState())
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(onClick = { showLicenses = false }) {
-                                    Text(getString(android.R.string.ok))
-                                }
-                            }
-                        )
-                    } else if (showPrivacy) {
-                        AlertDialog(
-                            onDismissRequest = { showPrivacy = false },
-                            title = { Text(getString(R.string.privacy_title)) },
-                            text = {
-                                Text(
-                                    text = getString(R.string.privacy_summary),
-                                    modifier = Modifier.verticalScroll(rememberScrollState())
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(onClick = { showPrivacy = false }) {
-                                    Text(getString(android.R.string.ok))
-                                }
-                            }
-                        )
-                    } else if (showGlobalSettings) {
+                    if (showGlobalSettings) {
                         AlertDialog(
                             onDismissRequest = { showGlobalSettings = false },
                             containerColor = cordex.cardBg,
@@ -707,10 +692,18 @@ class MainActivity : ComponentActivity() {
                                             border = BorderStroke(1.dp, cordex.cardBorder),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable { showPrivacy = true }
+                                                .clickable {
+                                                    runCatching {
+                                                        val intent = Intent(
+                                                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                                            Uri.parse("package:$packageName")
+                                                        )
+                                                        startActivity(intent)
+                                                    }
+                                                }
                                         ) {
                                             Text(
-                                                text = getString(R.string.privacy_title),
+                                                text = "OTIMIZAÇÃO DE BATERIA (HYPEROS / ANDROID 15)",
                                                 color = cordex.textPrimary,
                                                 fontSize = 9.sp,
                                                 fontFamily = FontFamily.Monospace,
@@ -718,11 +711,6 @@ class MainActivity : ComponentActivity() {
                                             )
                                         }
                                     }
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { showLicenses = true }) {
-                                    Text(getString(R.string.third_party_title))
                                 }
                             },
                             confirmButton = {

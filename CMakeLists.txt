@@ -126,7 +126,6 @@ else()
 endif()
 
 if (ANDROID)
-    target_link_options(tone3000_bridge PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-z,common-page-size=16384")
     find_library(ANDROID_LOG_LIB log)
     if (ANDROID_LOG_LIB)
         target_link_libraries(tone3000_bridge PRIVATE ${ANDROID_LOG_LIB})
