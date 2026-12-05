@@ -1,6 +1,7 @@
 #include "oboe_audio_host.h"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 
 #if defined(__ANDROID__)
@@ -403,13 +404,35 @@ oboe::DataCallbackResult OboeAudioHost::onAudioReady(
     const int32_t frames = std::min(numFrames, maxBlockFrames_);
     auto* outBuf = static_cast<float*>(audioData);
 
-    // Non-blocking read from input stream (zero timeout, zero alloc)
-    // If input is marked unavailable or stream is null, discard/zero input buffer completely
     int32_t framesRead = 0;
-    if (inputAvailable_ && inputStream_) {
-        const auto readRes = inputStream_->read(inputScratch_.data(), frames, 0);
-        if (readRes == oboe::Result::OK && readRes.value() > 0) {
-            framesRead = std::min(readRes.value(), frames);
+    if (testRiffEnabled_.load(std::memory_order_acquire)) {
+        static constexpr double kPi = 3.14159265358979323846;
+        static constexpr double kNotes[] = {82.41, 82.41, 98.0, 110.0, 82.41, 146.83, 123.47, 110.0};
+        const double sampleRate = static_cast<double>(audioStream->getSampleRate());
+        const uint64_t noteFrames = static_cast<uint64_t>(sampleRate * 0.38);
+        for (int32_t i = 0; i < frames; ++i, ++riffSampleIndex_) {
+            const uint64_t noteStep = noteFrames > 0 ? riffSampleIndex_ / noteFrames : 0;
+            const uint64_t noteOffset = noteFrames > 0 ? riffSampleIndex_ % noteFrames : 0;
+            const double time = static_cast<double>(noteOffset) / sampleRate;
+            const double frequency = kNotes[noteStep % (sizeof(kNotes) / sizeof(kNotes[0]))];
+            const double attack = std::min(1.0, time / 0.008);
+            const double envelope = 0.85 * attack * std::exp(-20.2 * time);
+            const double fundamentalPhase = 2.0 * kPi * frequency * time;
+            const double fifthPhase = 2.0 * kPi * frequency * 1.498 * time;
+            inputScratch_[i] = static_cast<float>(
+                0.28 * envelope *
+                (std::sin(fundamentalPhase) + 0.35 * std::sin(2.0 * fundamentalPhase) +
+                 0.65 * std::sin(fifthPhase))
+            );
+        }
+        framesRead = frames;
+    } else {
+        // Non-blocking read from input stream (zero timeout, zero alloc).
+        if (inputAvailable_ && inputStream_) {
+            const auto readRes = inputStream_->read(inputScratch_.data(), frames, 0);
+            if (readRes == oboe::Result::OK && readRes.value() > 0) {
+                framesRead = std::min(readRes.value(), frames);
+            }
         }
     }
     if (framesRead < frames) {

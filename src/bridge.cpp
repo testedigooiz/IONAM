@@ -2,6 +2,7 @@
 #include "nam_core_model.h"
 #include "oboe_audio_host.h"
 #include "rig_engine.h"
+#include <algorithm>
 #include <atomic>
 
 namespace {
@@ -72,6 +73,10 @@ void setMasterIo(float inputGainDb, float outputGainDb,
     engine.setInputTonestack(eqEnabled, lowDb, midDb, highDb);
 }
 
+void setInputGate(bool enabled, float thresholdDb) {
+    globalEngine().setInputGate(enabled, thresholdDb);
+}
+
 void setSlotConfig(int32_t slotIdx, int32_t moduleType, int32_t bypassState,
                    bool gateEnabled, float gateThreshDb) {
     auto& engine = globalEngine();
@@ -80,20 +85,23 @@ void setSlotConfig(int32_t slotIdx, int32_t moduleType, int32_t bypassState,
     engine.setSlotGate(slotIdx, gateEnabled, gateThreshDb);
 }
 
-void setSlotEqEnabled(int32_t slotIdx, bool eqEnabled) {
-    globalEngine().setSlotEqEnabled(slotIdx, eqEnabled);
+void setSlotEqEnabled(int32_t slotIdx, bool enabled) {
+    globalEngine().setSlotEqEnabled(slotIdx, enabled);
 }
 
 void setSlotKnob(int32_t slotIdx, int32_t knobIdx, float valueDb) {
     globalEngine().setSlotKnob(slotIdx, knobIdx, valueDb);
 }
 
-void setSlotOrder(int32_t pos0, int32_t pos1, int32_t pos2, int32_t pos3) {
+void setSlotOrder(const int32_t* order, int32_t count) {
+    if (!order) return;
     auto& engine = globalEngine();
-    engine.setSlotOrder(0, pos0);
-    engine.setSlotOrder(1, pos1);
-    engine.setSlotOrder(2, pos2);
-    engine.setSlotOrder(3, pos3);
+    const int32_t n = std::min<int32_t>(count, tone3000::MAX_SLOTS);
+    for (int32_t i = 0; i < n; ++i) {
+        // Clamp out-of-range slot indices instead of dropping the whole update.
+        const int32_t slot = std::clamp<int32_t>(order[i], 0, tone3000::MAX_SLOTS - 1);
+        engine.setSlotOrder(i, slot);
+    }
 }
 
 void setUnifiedChainOrder(const int32_t* nodeIds, int32_t count) {
@@ -110,6 +118,53 @@ void setDspDelayParams(bool enabled, float timeMs, float feedback, float tone, f
 
 void setDspReverbParams(bool enabled, float decaySec, float tone, float mix) {
     globalEngine().setDspReverbParams(enabled, decaySec, tone, mix);
+}
+
+void setDspCompressorParams(bool enabled, float thresholdDb, float ratio,
+                            float attackMs, float releaseMs, float makeupDb,
+                            float kneeDb, float mix) {
+    globalEngine().setDspCompressorParams(enabled, thresholdDb, ratio, attackMs,
+                                          releaseMs, makeupDb, kneeDb, mix);
+}
+
+void setDspWhammyParams(bool enabled, float semitones, float pedal, float dryMix) {
+    globalEngine().setDspWhammyParams(enabled, semitones, pedal, dryMix);
+}
+
+void setDspOctaverParams(bool enabled, float sub1, float sub2, float octUp,
+                         float dry, float tone) {
+    globalEngine().setDspOctaverParams(enabled, sub1, sub2, octUp, dry, tone);
+}
+
+void setSlotDspChorusParams(int32_t slotIdx, bool enabled, float rateHz, float depth,
+                            float tone, float mix) {
+    globalEngine().setSlotDspChorusParams(slotIdx, enabled, rateHz, depth, tone, mix);
+}
+
+void setSlotDspDelayParams(int32_t slotIdx, bool enabled, float timeMs, float feedback,
+                           float tone, float mix) {
+    globalEngine().setSlotDspDelayParams(slotIdx, enabled, timeMs, feedback, tone, mix);
+}
+
+void setSlotDspReverbParams(int32_t slotIdx, bool enabled, float decaySec, float tone, float mix) {
+    globalEngine().setSlotDspReverbParams(slotIdx, enabled, decaySec, tone, mix);
+}
+
+void setSlotDspCompressorParams(int32_t slotIdx, bool enabled, float thresholdDb, float ratio,
+                                float attackMs, float releaseMs, float makeupDb,
+                                float kneeDb, float mix) {
+    globalEngine().setSlotDspCompressorParams(slotIdx, enabled, thresholdDb, ratio, attackMs,
+                                              releaseMs, makeupDb, kneeDb, mix);
+}
+
+void setSlotDspWhammyParams(int32_t slotIdx, bool enabled, float semitones, float pedal,
+                            float dryMix) {
+    globalEngine().setSlotDspWhammyParams(slotIdx, enabled, semitones, pedal, dryMix);
+}
+
+void setSlotDspOctaverParams(int32_t slotIdx, bool enabled, float sub1, float sub2,
+                             float octUp, float dry, float tone) {
+    globalEngine().setSlotDspOctaverParams(slotIdx, enabled, sub1, sub2, octUp, dry, tone);
 }
 
 tone3000::INamModel* createNamModelFromJson(const char* jsonText, double sampleRate) {
@@ -153,6 +208,10 @@ void setPreferredAudioDevices(int32_t inputDeviceId, int32_t outputDeviceId) {
 void setAudioRouteTargets(int32_t inputDeviceId, bool inputAvailable,
                           int32_t outputDeviceId, bool outputAvailable) {
     globalAudioHost().setAudioRouteTargets(inputDeviceId, inputAvailable, outputDeviceId, outputAvailable);
+}
+
+void setTestRiffEnabled(bool enabled) {
+    globalAudioHost().setTestRiffEnabled(enabled);
 }
 
 void audioHostResetXRuns() {

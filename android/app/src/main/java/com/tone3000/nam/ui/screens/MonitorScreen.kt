@@ -1,12 +1,11 @@
 package com.tone3000.nam.ui.screens
 
-import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,39 +14,44 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tone3000.nam.NativeRigBridge
 import com.tone3000.nam.model.AppLanguage
-import com.tone3000.nam.model.MAX_CHAIN_SLOTS
+import com.tone3000.nam.model.LATENCY_WARNING_THRESHOLD_MS
 import com.tone3000.nam.model.RigUiState
 import com.tone3000.nam.model.SlotBypassState
+import com.tone3000.nam.model.TARGET_PRESET_LATENCY_MS
 import com.tone3000.nam.model.TelemetrySnapshot
-import com.tone3000.nam.ui.components.HardwareMeterBar
 import com.tone3000.nam.ui.components.RackFaceplateContainer
+import com.tone3000.nam.ui.components.VerticalHardwareMeterBar
+import com.tone3000.nam.ui.screens.cenas.drawHardwareSurfaceStripes
+import com.tone3000.nam.ui.screens.cenas.resolveSlotHardwareColors
 import com.tone3000.nam.ui.theme.LocalCordexPalette
 import com.tone3000.nam.ui.theme.LocalStudioRackPalette
 import java.util.Locale
 
 /**
  * Real-time telemetry monitor reading real C++ std::atomic values (~40 Hz).
- * Unified with LocalCordexPalette & RackFaceplateContainer (OS #25 / OS #26):
- * 2 Subcolumns in Landscape mode, 8 chain slots support, OLED readouts.
+ * Zero-scroll landscape hardware dashboard.
  */
 @Composable
 fun MonitorScreen(
@@ -58,10 +62,12 @@ fun MonitorScreen(
     val palette = LocalStudioRackPalette.current
     val isEn = uiState.language == AppLanguage.EN_US ||
         (uiState.language == AppLanguage.SYSTEM && !Locale.getDefault().language.equals("pt", ignoreCase = true))
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     val ledActive = palette.accentLedActive
     val ledBypass = palette.accentLedBypass
+
+    val isHighLatency = uiState.engineRunning && telemetry.latencyMs >= LATENCY_WARNING_THRESHOLD_MS
+    val isWarnLatency = uiState.engineRunning && telemetry.latencyMs >= TARGET_PRESET_LATENCY_MS
 
     val telemetryHeaderContent: @Composable () -> Unit = {
         RackFaceplateContainer(useOliveOrAmpPlate = false) {
@@ -96,15 +102,20 @@ fun MonitorScreen(
                 }
             }
 
-            // Engine Health OLED Strip: Latency (ms), DSP Load (%), xRuns
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val latencyColor = when {
+                    isHighLatency -> Color(0xFFF43F5E)
+                    isWarnLatency -> Color(0xFFF59E0B)
+                    uiState.engineRunning -> Color(0xFF22FF9E)
+                    else -> Color(0xFF38BDF8)
+                }
                 OledMetricBox(
-                    title = if (isEn) "LATENCY" else "LATÊNCIA",
-                    value = String.format(Locale.US, "%.2f ms", telemetry.latencyMs),
-                    valueColor = Color(0xFF38BDF8),
+                    title = if (isEn) "LATENCY (≤20)" else "LATÊNCIA (≤20)",
+                    value = String.format(Locale.US, "%.1f ms", telemetry.latencyMs),
+                    valueColor = latencyColor,
                     modifier = Modifier.weight(1f)
                 )
                 OledMetricBox(
@@ -120,237 +131,279 @@ fun MonitorScreen(
                     modifier = Modifier.weight(1f)
                 )
             }
-        }
-    }
 
-    val masterIoMetersContent: @Composable () -> Unit = {
-        RackFaceplateContainer(useOliveOrAmpPlate = false) {
-            Text(
-                text = if (isEn) "MASTER I/O METERS" else "MEDIDORES MASTER I/O",
-                color = cordex.textSecondary,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp
-            )
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = cordex.oledBg,
-                border = BorderStroke(1.dp, cordex.oledInsetBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            if (isHighLatency) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = Color(0xFF4C0519),
+                    border = BorderStroke(1.dp, Color(0xFFF43F5E)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    OledMeterRow(
-                        label = "GUITAR IN",
-                        dbfs = telemetry.guitarInDbfs,
-                        labelColor = Color(0xFF38BDF8)
-                    )
-                    OledMeterRow(
-                        label = "MASTER OUT",
-                        dbfs = telemetry.masterOutDbfs,
-                        labelColor = Color(0xFF22FF9E)
+                    Text(
+                        text = if (isEn) {
+                            String.format(Locale.US, "⚠ HIGH LATENCY (%.1f ms ≥ 30 ms): perceptible rhythmic lag.", telemetry.latencyMs)
+                        } else {
+                            String.format(Locale.US, "⚠ LATÊNCIA ALTA (%.1f ms ≥ 30 ms): atraso perceptível na execução.", telemetry.latencyMs)
+                        },
+                        color = Color(0xFFFFE4E6),
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                     )
                 }
             }
         }
     }
 
-    val slotMeterContent: @Composable (Int) -> Unit = { idx ->
-        val slot = uiState.activeScene.slots.getOrNull(idx)
-        val isEmpty = slot == null || !slot.isOccupied
-        val isActive = slot != null && slot.bypassState == SlotBypassState.ACTIVE && !isEmpty
-        val badgeColor = if (isActive) ledActive else ledBypass
-        val stageIn = telemetry.stageInDbfs.getOrElse(idx) { -96.0f }
-        val stageOut = telemetry.stageOutDbfs.getOrElse(idx) { -96.0f }
-
-        val slotTitle = when {
-            isEmpty -> if (isEn) "EMPTY" else "VAZIO"
-            slot?.dspKind != null -> "DSP ${slot.dspKind.label}"
-            else -> slot?.namGroupTitle ?: slot?.namModelName ?: slot?.moduleType?.displayName ?: ""
-        }
-
+    val masterIoMetersContent: @Composable () -> Unit = {
         RackFaceplateContainer(useOliveOrAmpPlate = false) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "SLOT ${idx + 1} • $slotTitle",
-                    color = cordex.textPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(badgeColor)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
-                        text = when {
-                            isEmpty -> if (isEn) "EMPTY" else "VAZIO"
-                            isActive -> if (isEn) "ACTIVE" else "ATIVO"
-                            else -> "BYPASS"
-                        },
-                        color = badgeColor,
+                        text = if (isEn) "MASTER I/O METERS" else "MEDIDORES MASTER I/O",
+                        color = cordex.textSecondary,
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        text = if (isEn) "IN vs OUT (dBFS)" else "ENTRADA × SAÍDA (dBFS)",
+                        color = cordex.textPrimary,
+                        fontSize = 9.5.sp,
+                        fontFamily = FontFamily.Monospace
                     )
                 }
-            }
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = cordex.oledBg,
-                border = BorderStroke(1.dp, cordex.oledInsetBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = cordex.oledBg,
+                    border = BorderStroke(1.dp, cordex.oledInsetBorder)
                 ) {
-                    OledMeterRow(label = "IN", dbfs = stageIn, labelColor = Color(0xFF94A3B8))
-                    OledMeterRow(label = "OUT", dbfs = stageOut, labelColor = Color(0xFF94A3B8))
+                    Row(
+                        modifier = Modifier
+                            .height(74.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        VerticalOledMeterCol(
+                            label = "IN",
+                            dbfs = telemetry.guitarInDbfs,
+                            labelColor = Color(0xFF38BDF8)
+                        )
+                        VerticalOledMeterCol(
+                            label = "OUT",
+                            dbfs = telemetry.masterOutDbfs,
+                            labelColor = Color(0xFF22FF9E)
+                        )
+                    }
                 }
             }
         }
     }
 
-    if (isLandscape) {
-        // Landscape Mode: Zero-scroll compact layout. All telemetry, Master I/O and 8 slots visible simultaneously
+    // Landscape-only zero-scroll compact layout
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cordex.chassisBg)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(modifier = Modifier.weight(0.58f)) {
+                telemetryHeaderContent()
+            }
+            Box(modifier = Modifier.weight(0.42f)) {
+                masterIoMetersContent()
+            }
+        }
+
+        val activeIndices = uiState.activeScene.slots.indices.toList()
+        var monitorPage by remember { mutableIntStateOf(0) }
+        val totalMonitorPages = ((activeIndices.size + 7) / 8).coerceAtLeast(1)
+        val safeMonitorPage = monitorPage.coerceIn(0, totalMonitorPages - 1)
+        val pageIndices = activeIndices.drop(safeMonitorPage * 8).take(8)
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(cordex.chassisBg)
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .weight(1f)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Row 1: Telemetry (left) + Master I/O (right) side-by-side
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(modifier = Modifier.weight(0.52f)) {
-                    telemetryHeaderContent()
+            if (pageIndices.isEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = cordex.cardBg,
+                    border = BorderStroke(1.dp, cordex.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (isEn) "Empty signal chain. Add modules in SCENES." else "Cadeia vazia. Adicione módulos na aba CENAS.",
+                        color = cordex.textSecondary,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(10.dp)
+                    )
                 }
-                Box(modifier = Modifier.weight(0.48f)) {
-                    masterIoMetersContent()
-                }
-            }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    pageIndices.forEach { idx ->
+                        val slot = uiState.activeScene.slots.getOrNull(idx)
+                        val isEmpty = slot == null || !slot.isOccupied
+                        val isActive = slot != null && slot.bypassState == SlotBypassState.ACTIVE && !isEmpty
+                        val hw = if (!isEmpty && slot != null) {
+                            resolveSlotHardwareColors(slot, uiState.acervoItems)
+                        } else null
+                        val badgeColor = when {
+                            isEmpty -> Color(0xFF475569)
+                            isActive -> hw?.accentBorder ?: ledActive
+                            else -> ledBypass
+                        }
+                        val cardColor = hw?.faceplate ?: cordex.cardBg
+                        val borderColor = when {
+                            hw == null -> cordex.cardBorder
+                            isActive -> hw.accentBorder
+                            else -> Color(0xFF475569)
+                        }
+                        val titleInk = hw?.ink ?: cordex.textSecondary
+                        val stageIn = telemetry.stageInDbfs.getOrElse(idx) { -96.0f }
+                        val stageOut = telemetry.stageOutDbfs.getOrElse(idx) { -96.0f }
+                        val slotTitle = when {
+                            isEmpty -> "LIVRE"
+                            slot?.dspKind != null -> slot.dspKind.label
+                            else -> slot?.namGroupTitle ?: slot?.namModelName ?: slot?.moduleType?.displayName ?: ""
+                        }
 
-            // Row 2: 8 Slots in compact 4x2 Grid (zero-scroll)
-            val slotChunks = (0 until MAX_CHAIN_SLOTS).chunked(4)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                slotChunks.forEach { rowIndices ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        rowIndices.forEach { idx ->
-                            val slot = uiState.activeScene.slots.getOrNull(idx)
-                            val isEmpty = slot == null || !slot.isOccupied
-                            val isActive = slot != null && slot.bypassState == SlotBypassState.ACTIVE && !isEmpty
-                            val badgeColor = if (isActive) ledActive else ledBypass
-                            val stageIn = telemetry.stageInDbfs.getOrElse(idx) { -96.0f }
-                            val stageOut = telemetry.stageOutDbfs.getOrElse(idx) { -96.0f }
-                            val slotTitle = when {
-                                isEmpty -> if (isEn) "LIVRE" else "LIVRE"
-                                slot?.dspKind != null -> slot.dspKind.label
-                                else -> slot?.namGroupTitle ?: slot?.namModelName ?: slot?.moduleType?.displayName ?: ""
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = cordex.cardBg,
-                                border = BorderStroke(1.dp, cordex.cardBorder),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(54.dp)
-                            ) {
-                                Column(
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = cardColor,
+                            border = BorderStroke(1.5.dp, borderColor),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                Row(
                                     modifier = Modifier
-                                        .fillMaxSize()
+                                        .fillMaxWidth()
+                                        .let { mod ->
+                                            if (hw != null) mod.drawBehind { drawHardwareSurfaceStripes(hw.gearType) } else mod
+                                        }
                                         .padding(horizontal = 6.dp, vertical = 4.dp),
-                                    verticalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Text(
+                                        text = "#${idx + 1}",
+                                        color = titleInk,
+                                        fontSize = 8.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF0B0E14)),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = "#${idx + 1} $slotTitle",
-                                            color = cordex.textPrimary,
-                                            fontSize = 9.5.sp,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
                                         Box(
                                             modifier = Modifier
-                                                .size(6.dp)
+                                                .size(5.dp)
                                                 .clip(CircleShape)
-                                                .background(if (isEmpty) cordex.textSecondary.copy(alpha = 0.4f) else badgeColor)
+                                                .background(badgeColor)
                                         )
                                     }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "IN",
-                                            color = Color(0xFF94A3B8),
-                                            fontSize = 7.5.sp,
-                                            fontFamily = FontFamily.Monospace
-                                        )
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            HardwareMeterBar(dbfs = stageIn)
-                                        }
-                                        Text(
-                                            text = "OUT",
-                                            color = Color(0xFF94A3B8),
-                                            fontSize = 7.5.sp,
-                                            fontFamily = FontFamily.Monospace
-                                        )
-                                        Box(modifier = Modifier.weight(1f)) {
-                                            HardwareMeterBar(dbfs = stageOut)
-                                        }
-                                    }
+                                }
+                                Text(
+                                    text = slotTitle,
+                                    color = titleInk,
+                                    fontSize = 9.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .background(Color(0xFF0B0E14))
+                                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    VerticalOledMeterCol(
+                                        label = "IN",
+                                        dbfs = stageIn,
+                                        labelColor = Color(0xFF38BDF8)
+                                    )
+                                    VerticalOledMeterCol(
+                                        label = "OUT",
+                                        dbfs = stageOut,
+                                        labelColor = Color(0xFF22FF9E)
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-    } else {
-        // Portrait Mode: Single Scroll Column
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cordex.chassisBg),
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item { telemetryHeaderContent() }
-            item { masterIoMetersContent() }
-            items(MAX_CHAIN_SLOTS) { idx ->
-                slotMeterContent(idx)
+            if (activeIndices.size > 8) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "◀",
+                        color = if (safeMonitorPage > 0) cordex.textPrimary else Color(0xFF475569),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clickable(enabled = safeMonitorPage > 0) {
+                                monitorPage = (safeMonitorPage - 1).coerceAtLeast(0)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                    Text(
+                        text = "ESTÁGIOS ${safeMonitorPage + 1} / $totalMonitorPages",
+                        color = cordex.textSecondary,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        text = "▶",
+                        color = if (safeMonitorPage < totalMonitorPages - 1) cordex.textPrimary else Color(0xFF475569),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clickable(enabled = safeMonitorPage < totalMonitorPages - 1) {
+                                monitorPage = (safeMonitorPage + 1).coerceAtMost(totalMonitorPages - 1)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
             }
         }
     }
@@ -399,32 +452,36 @@ private fun OledMetricBox(
 }
 
 @Composable
-private fun OledMeterRow(
+private fun VerticalOledMeterCol(
     label: String,
     dbfs: Float,
     labelColor: Color
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = label,
-                color = labelColor,
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = String.format(Locale.US, "%.1f dBFS", dbfs),
-                color = Color(0xFFF8FAFC),
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                style = TextStyle(fontFeatureSettings = "tnum")
-            )
+    val dbText = if (dbfs <= NativeRigBridge.SILENCE_DBFS + 0.1f) "-∞" else String.format(Locale.US, "%.0f", dbfs)
+    Column(
+        modifier = Modifier.fillMaxHeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            VerticalHardwareMeterBar(dbfs = dbfs, width = 12.dp, segments = 10)
         }
-        HardwareMeterBar(dbfs = dbfs)
+        Text(
+            text = label,
+            color = labelColor,
+            fontSize = 7.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Text(
+            text = dbText,
+            color = Color(0xFFF8FAFC),
+            fontSize = 7.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1
+        )
     }
 }

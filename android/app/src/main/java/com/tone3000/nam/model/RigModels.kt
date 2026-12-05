@@ -6,7 +6,6 @@ import java.util.UUID
 enum class AppTab(val label: String) {
     INICIO("Início"),
     CENAS("Cenas"),
-    LIVE("Live"),
     ACERVO("Acervo"),
     MONITOR("Monitor")
 }
@@ -81,7 +80,33 @@ enum class NamCategory(val label: String, val shortBadge: String, val isAssignab
     }
 }
 
-const val MAX_CHAIN_SLOTS = 8
+// Experience-based latency guardrails (grounded in AES / Oboe live monitoring perception):
+// - Base scenes target <= 20 ms round-trip latency
+// - Live warning triggers at >= 30 ms while audio engine is running
+const val TARGET_PRESET_LATENCY_MS = 20.0f
+const val LATENCY_WARNING_THRESHOLD_MS = 30.0f
+
+// Native slot capacity. Must match MAX_SLOTS in include/engine_types.h.
+const val MAX_NATIVE_SLOTS = 32
+
+// Node ids in the unified chain. Must match NODE_DSP_* in engine_types.h.
+const val NODE_DSP_CHORUS_ID = 32
+const val NODE_DSP_DELAY_ID = 33
+const val NODE_DSP_REVERB_ID = 34
+const val NODE_DSP_COMPRESSOR_ID = 35
+const val NODE_DSP_WHAMMY_ID = 36
+const val NODE_DSP_OCTAVER_ID = 37
+
+enum class CabSpeakerLayout {
+    ONE_X_ONE,
+    ONE_X_TWO,
+    TWO_X_ONE,
+    TWO_X_TWO;
+
+    companion object {
+        fun fromName(raw: String?): CabSpeakerLayout? = entries.firstOrNull { it.name == raw }
+    }
+}
 
 data class SlotState(
     val slotIndex: Int,
@@ -103,7 +128,10 @@ data class SlotState(
     val namGroupId: String? = null,
     val namGroupTitle: String? = null,
     val namVariantLabel: String? = null,
-    val slimmableSize: Float = 1.0f
+    val slimmableSize: Float = 1.0f,
+    val cabSpeakerLayout: CabSpeakerLayout? = null,
+    val stagePosition: StageCellCoord? = null,
+    val dspParams: DspEffectsState = DspEffectsState()
 ) {
     val isOccupied: Boolean get() = (namFilePath != null && namFilePath.isNotBlank()) || dspKind != null
     val isDsp: Boolean get() = dspKind != null
@@ -125,13 +153,20 @@ data class SlotState(
     }
 }
 
+data class StageCellCoord(
+    val lane: Int,
+    val col: Int
+)
+
 data class MasterIoState(
     val inputGainDb: Float = 0.0f,
     val outputGainDb: Float = 0.0f,
     val inputEqEnabled: Boolean = true,
     val lowDb: Float = 0.0f,
     val midDb: Float = 0.0f,
-    val highDb: Float = 0.0f
+    val highDb: Float = 0.0f,
+    val inputGateEnabled: Boolean = false,
+    val inputGateThresholdDb: Float = -55.0f
 )
 
 data class ChorusParams(
@@ -154,29 +189,91 @@ data class ReverbParams(
     val mix: Float = 0.20f
 )
 
+data class CompressorParams(
+    val thresholdDb: Float = -18.0f,
+    val ratio: Float = 4.0f,
+    val attackMs: Float = 3.0f,
+    val releaseMs: Float = 120.0f,
+    val makeupDb: Float = 4.0f,
+    val kneeDb: Float = 6.0f,
+    val mix: Float = 1.0f
+)
+
+enum class CompressorProfile(val label: String, val preset: CompressorParams) {
+    LIGHT("LIGHT", CompressorParams(
+        thresholdDb = -24.0f, ratio = 2.0f, attackMs = 12.0f,
+        releaseMs = 220.0f, makeupDb = 2.0f, kneeDb = 10.0f, mix = 1.0f
+    )),
+    MEDIUM("MEDIUM", CompressorParams(
+        thresholdDb = -18.0f, ratio = 4.0f, attackMs = 3.0f,
+        releaseMs = 120.0f, makeupDb = 4.0f, kneeDb = 6.0f, mix = 1.0f
+    )),
+    HIGH("HIGH", CompressorParams(
+        thresholdDb = -30.0f, ratio = 8.0f, attackMs = 1.0f,
+        releaseMs = 60.0f, makeupDb = 8.0f, kneeDb = 3.0f, mix = 1.0f
+    )),
+    CUSTOM("CUSTOM", CompressorParams())
+}
+
+enum class WhammyMode(val key: String, val label: String, val semitones: Float) {
+    PLUS_2_OCT("+2_OCT", "+2 OCT", 24.0f),
+    PLUS_1_OCT("+1_OCT", "+1 OCT", 12.0f),
+    PLUS_5TH("+5TH", "+5TH", 7.0f),
+    DETUNE("DETUNE", "DETUNE", 0.25f),
+    MINUS_5TH("-5TH", "-5TH", -7.0f),
+    MINUS_1_OCT("-1_OCT", "-1 OCT", -12.0f),
+    MINUS_2_OCT("-2_OCT", "-2 OCT", -24.0f);
+
+    companion object {
+        fun fromKey(raw: String?): WhammyMode =
+            entries.firstOrNull { it.key == raw || it.name == raw } ?: PLUS_1_OCT
+    }
+}
+
+data class WhammyParams(
+    val mode: WhammyMode = WhammyMode.PLUS_1_OCT,
+    val semitones: Float = 12.0f,
+    val pedal: Float = 1.0f,
+    val dryMix: Float = 0.0f
+)
+
+data class OctaverParams(
+    val sub1: Float = 0.55f,
+    val sub2: Float = 0.25f,
+    val octUp: Float = 0.0f,
+    val dry: Float = 0.85f,
+    val tone: Float = 0.60f
+)
+
 data class DspEffectsState(
     val chorus: ChorusParams = ChorusParams(),
     val delay: DelayParams = DelayParams(),
-    val reverb: ReverbParams = ReverbParams()
+    val reverb: ReverbParams = ReverbParams(),
+    val compressor: CompressorParams = CompressorParams(),
+    val compressorProfile: CompressorProfile = CompressorProfile.MEDIUM,
+    val whammy: WhammyParams = WhammyParams(),
+    val octaver: OctaverParams = OctaverParams()
 )
 
 data class SubSceneState(
     val id: String = "A", // "A", "B", "C"
-    val routingOrder: List<Int> = (0 until MAX_CHAIN_SLOTS).toList(),
-    val slots: List<SlotState> = List(MAX_CHAIN_SLOTS) { idx -> SlotState(slotIndex = idx, moduleType = SlotModuleType.NONE) },
-    val chainNodes: List<ChainNode> = List(MAX_CHAIN_SLOTS) { idx -> ChainNode(id = "slot_$idx", namSlotIndex = idx) }
+    val routingOrder: List<Int> = emptyList(),
+    val slots: List<SlotState> = emptyList(),
+    val chainNodes: List<ChainNode> = emptyList(),
+    val addAnchor: StageCellCoord? = null
 )
 
 data class RigScene(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "Nova Cena",
     val masterIo: MasterIoState = MasterIoState(),
-    val routingOrder: List<Int> = (0 until MAX_CHAIN_SLOTS).toList(),
-    val slots: List<SlotState> = List(MAX_CHAIN_SLOTS) { idx -> SlotState(slotIndex = idx, moduleType = SlotModuleType.NONE) },
-    val chainNodes: List<ChainNode> = List(MAX_CHAIN_SLOTS) { idx -> ChainNode(id = "slot_$idx", namSlotIndex = idx) },
+    val routingOrder: List<Int> = emptyList(),
+    val slots: List<SlotState> = emptyList(),
+    val chainNodes: List<ChainNode> = emptyList(),
     val dspEffects: DspEffectsState = DspEffectsState(),
     val activeSubScene: String = "A",
     val subScenes: Map<String, SubSceneState> = emptyMap(),
+    val addAnchor: StageCellCoord? = null,
     val isDirty: Boolean = false
 ) {
     fun getEffectiveSubScenes(): Map<String, SubSceneState> {
@@ -184,7 +281,8 @@ data class RigScene(
             id = activeSubScene,
             routingOrder = routingOrder,
             slots = slots,
-            chainNodes = chainNodes
+            chainNodes = chainNodes,
+            addAnchor = addAnchor
         )
         val map = subScenes.toMutableMap()
         listOf("A", "B", "C").forEach { subId ->
@@ -196,6 +294,55 @@ data class RigScene(
     }
 }
 
+enum class GearType(
+    val label: String,
+    val faceplate: Long,
+    val ink: Long,
+    val kind: String,
+    val accentBorder: Long
+) {
+    UNKNOWN("Automático", 0xFF475569, 0xFFFFFFFF, "generic", 0xFF94A3B8),
+    NOISE_GATE("Noise Gate", 0xFF526075, 0xFFFFFFFF, "pedal", 0xFFCBD5E1),
+    COMPRESSOR("Compressor", 0xFF4E607A, 0xFFFFFFFF, "pedal", 0xFF94A3B8),
+    PRE_AMP("Pre Amp", 0xFF5B8728, 0xFFFFFFFF, "pedal", 0xFFA3E635),
+    BOOSTER("Booster", 0xFFB8144E, 0xFFFFFFFF, "pedal", 0xFFF472B6),
+    OVERDRIVE("Overdrive", 0xFF1E6F3A, 0xFFFFFFFF, "pedal", 0xFF4ADE80),
+    DISTORTION("Dist. Classic", 0xFFC84A12, 0xFFFFFFFF, "pedal", 0xFFFB923C),
+    DISTORTION_HIGH_GAIN("RAT High Gain", 0xFFEAE2CC, 0xFF14120E, "pedal", 0xFFFACC15),
+    FUZZ("Fuzz", 0xFF9E1B24, 0xFFFFFFFF, "pedal", 0xFFFB7185),
+    FLANGER("Flanger", 0xFF7D266B, 0xFFFFFFFF, "pedal", 0xFFE879F9),
+    REVERB("Reverb", 0xFF5B3B8C, 0xFFFFFFFF, "pedal", 0xFFA78BFA),
+    DELAY("Delay", 0xFF1D4B8F, 0xFFFFFFFF, "pedal", 0xFF60A5FA),
+    CHORUS("Chorus", 0xFF0D7490, 0xFFFFFFFF, "pedal", 0xFF22D3EE),
+    WHAMMY("Whammy Pitch", 0xFF4338CA, 0xFFFFFFFF, "pedal", 0xFF818CF8),
+    OCTAVER("Octaver YIN", 0xFF0D9488, 0xFFFFFFFF, "pedal", 0xFF5EEAD4),
+    AMP_COMBO("Amp Combo", 0xFFB8C0C8, 0xFF0D1117, "amp", 0xFFDCE3EA),
+    AMP_HEAD("Amp Head", 0xFFC29838, 0xFF12100B, "amp", 0xFFF2CA63),
+    CABINET("Cabinet", 0xFF4E2C1A, 0xFFFAF5EF, "cab", 0xFFC48B5C),
+    HIGH_GAIN("Amp Head", 0xFFC29838, 0xFF12100B, "amp", 0xFFF2CA63);
+
+    companion object {
+        fun fromName(name: String?): GearType = entries.firstOrNull { it.name == name } ?: UNKNOWN
+
+        val pickerEntries: List<GearType>
+            get() = listOf(
+                UNKNOWN, OVERDRIVE, DISTORTION, DISTORTION_HIGH_GAIN,
+                FUZZ, BOOSTER, PRE_AMP, FLANGER,
+                CHORUS, DELAY, REVERB, COMPRESSOR,
+                NOISE_GATE, AMP_COMBO, AMP_HEAD, CABINET
+            )
+    }
+}
+
+data class PendingDistortionImport(
+    val uriString: String,
+    val isFolder: Boolean,
+    val targetCategory: NamCategory,
+    val baseGearType: GearType,
+    val targetSlotIndex: Int?,
+    val fileLabel: String
+)
+
 data class NamAssetItem(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -206,7 +353,9 @@ data class NamAssetItem(
     val groupId: String? = null,
     val groupTitle: String? = null,
     val variantLabel: String = name,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val gearType: GearType = GearType.UNKNOWN,
+    val cabSpeakerLayout: CabSpeakerLayout? = null
 )
 
 data class NamAssetGroup(
@@ -238,10 +387,14 @@ data class TelemetrySnapshot(
     }
 }
 
-enum class OrientationLock(val label: String) {
-    AUTO("AUTO"),
-    PORTRAIT("VERTICAL"),
-    LANDSCAPE("HORIZONTAL")
+enum class AppChannelMode(val label: String) {
+    RELEASE("RELEASE"),
+    BETA_LAB("BETA LAB")
+}
+
+enum class AudioInputSourceMode {
+    TEST_RIFF,
+    MIC
 }
 
 enum class AppLanguage(val label: String) {
@@ -272,7 +425,7 @@ enum class OutputRouteMode(val label: String) {
 }
 
 data class RouteTarget(
-    val deviceId: Int,       // > 0 quando disponível; -1 quando indisponível
+    val deviceId: Int,       // ID Android positivo; fontes virtuais não têm ID de dispositivo
     val isAvailable: Boolean,
     val displayName: String,
     val isHighLatencyBt: Boolean = false
@@ -281,7 +434,10 @@ data class RouteTarget(
 enum class DspEffectKind(val label: String) {
     CHORUS("CHORUS"),
     DELAY("DELAY"),
-    REVERB("REVERB")
+    REVERB("REVERB"),
+    COMPRESSOR("COMP"),
+    WHAMMY("WHAMMY"),
+    OCTAVER("OCTAVER")
 }
 
 data class ChainNode(
@@ -295,29 +451,33 @@ data class ChainNode(
 
 data class RigUiState(
     val currentTab: AppTab = AppTab.INICIO,
-    val isDarkTheme: Boolean = true,
+    val channelMode: AppChannelMode = AppChannelMode.RELEASE,
+    val hasBetaPass: Boolean = false,
+    val isDebugBuild: Boolean = false,
     val language: AppLanguage = AppLanguage.SYSTEM,
-    val orientationLock: OrientationLock = OrientationLock.AUTO,
     val keepLiveInBackground: Boolean = true,
     val routeChangePolicy: RouteChangePolicy = RouteChangePolicy.REOPEN,
     val safeStartInStandby: Boolean = true,
     val inputRoute: InputRouteMode = InputRouteMode.AUTO,
     val outputRoute: OutputRouteMode = OutputRouteMode.AUTO,
+    val audioInputSourceMode: AudioInputSourceMode = AudioInputSourceMode.TEST_RIFF,
     val activeInputDeviceLabel: String = "Mic Interno • 48kHz",
     val activeOutputDeviceLabel: String = "Alto-falante • 48kHz",
     val activeInputRouteTarget: RouteTarget = RouteTarget(16, true, "Mic Interno • 48kHz"),
     val activeOutputRouteTarget: RouteTarget = RouteTarget(3, true, "Alto-falante • 48kHz"),
-    val chainNodes: List<ChainNode> = List(MAX_CHAIN_SLOTS) { idx -> ChainNode(id = "slot_$idx", namSlotIndex = idx) },
+    val chainNodes: List<ChainNode> = emptyList(),
     val ecoModeEnabled: Boolean = false,
     val autoEcoProtection: Boolean = true,
     val engineRunning: Boolean = false,
     val tunerActive: Boolean = false,
     val tunerMonitorClean: Boolean = false,
+    val masterIo: MasterIoState = MasterIoState(),
     val activeScene: RigScene = RigScene(name = "Studio Clean"),
     val savedScenes: List<RigScene> = emptyList(),
     val selectedSlotOverlayIndex: Int? = null,
     val acervoItems: List<NamAssetItem> = emptyList(),
     val selectedCategory: NamCategory = NamCategory.TODOS,
     val searchQuery: String = "",
+    val pendingDistortionImport: PendingDistortionImport? = null,
     val statusMessage: String? = null
 )

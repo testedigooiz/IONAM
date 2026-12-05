@@ -10,7 +10,8 @@ RigEngine::RigEngine() {
         slotWetMix_[i] = 0.0f;
     }
     for (int32_t i = 0; i < MAX_CHAIN_NODES; ++i) {
-        unifiedChainOrder_[i].store(i, std::memory_order_relaxed);
+        // Only real slot ids are defaults; higher chain positions start empty.
+        unifiedChainOrder_[i].store(i < MAX_SLOTS ? i : -1, std::memory_order_relaxed);
     }
     unifiedChainLength_.store(MAX_SLOTS, std::memory_order_relaxed);
 }
@@ -28,15 +29,27 @@ void RigEngine::prepare(float sampleRate, int32_t maxBlockSize) {
     chorus_.prepare(sampleRate_);
     delay_.prepare(sampleRate_);
     reverb_.prepare(sampleRate_);
+    compressor_.prepare(sampleRate_);
+    whammy_.prepare(sampleRate_);
+    octaver_.prepare(sampleRate_);
 
+    inputGate_.reset();
     inputTonestack_.reset();
     for (int32_t i = 0; i < MAX_SLOTS; ++i) {
+        slotDsps_[i].chorus.prepare(sampleRate_);
+        slotDsps_[i].delay.prepare(sampleRate_);
+        slotDsps_[i].reverb.prepare(sampleRate_);
+        slotDsps_[i].compressor.prepare(sampleRate_);
+        slotDsps_[i].whammy.prepare(sampleRate_);
+        slotDsps_[i].octaver.prepare(sampleRate_);
         slotEqs_[i].reset();
         slotGates_[i].reset();
         const bool isActive = (slots_[i].bypassState.load(std::memory_order_relaxed) ==
                                static_cast<int32_t>(SlotBypassState::ACTIVE));
         slotWetMix_[i] = isActive ? 1.0f : 0.0f;
     }
+    microFadeRequested_.store(false, std::memory_order_release);
+    microFadeGain_ = 1.0f;
     telemetry_.resetMeters();
 }
 
@@ -98,6 +111,12 @@ void RigEngine::processBlock(const float* input, float* output, int32_t numFrame
         workBuffer_[i] = sanitizeDenormal(raw * masterInLin);
     }
 
+    if (globalIo_.inputGateEnabled.load(std::memory_order_relaxed)) {
+        inputGate_.processBlock(
+            workBuffer_.data(), frames, sampleRate_,
+            globalIo_.inputGateThresholdDb.load(std::memory_order_relaxed));
+    }
+
     if (globalIo_.inputEqEnabled.load(std::memory_order_relaxed)) {
         inputTonestack_.processBlock(
             workBuffer_.data(), frames, sampleRate_,
@@ -123,6 +142,12 @@ void RigEngine::processBlock(const float* input, float* output, int32_t numFrame
             delay_.processBlock(workBuffer_.data(), frames);
         } else if (nodeId == NODE_DSP_REVERB) {
             reverb_.processBlock(workBuffer_.data(), frames);
+        } else if (nodeId == NODE_DSP_COMPRESSOR) {
+            compressor_.processBlock(workBuffer_.data(), frames);
+        } else if (nodeId == NODE_DSP_WHAMMY) {
+            whammy_.processBlock(workBuffer_.data(), frames);
+        } else if (nodeId == NODE_DSP_OCTAVER) {
+            octaver_.processBlock(workBuffer_.data(), frames);
         }
     }
 
@@ -173,6 +198,46 @@ void RigEngine::processSingleSlot(int32_t slotIndex, float* buffer, int32_t numF
         std::memcpy(dryBypassBuffer_.data(), buffer, static_cast<size_t>(numFrames) * sizeof(float));
     }
 
+    const auto moduleType = static_cast<SlotModuleType>(
+        slot.moduleType.load(std::memory_order_acquire));
+    if (moduleType == SlotModuleType::DSP_EFFECT) {
+        const auto dspKind = static_cast<SlotDspKind>(
+            slot.dspKind.load(std::memory_order_acquire));
+        switch (dspKind) {
+            case SlotDspKind::CHORUS:
+                slotDsps_[slotIndex].chorus.processBlock(buffer, numFrames);
+                break;
+            case SlotDspKind::DELAY:
+                slotDsps_[slotIndex].delay.processBlock(buffer, numFrames);
+                break;
+            case SlotDspKind::REVERB:
+                slotDsps_[slotIndex].reverb.processBlock(buffer, numFrames);
+                break;
+            case SlotDspKind::COMPRESSOR:
+                slotDsps_[slotIndex].compressor.processBlock(buffer, numFrames);
+                break;
+            case SlotDspKind::WHAMMY:
+                slotDsps_[slotIndex].whammy.processBlock(buffer, numFrames);
+                break;
+            case SlotDspKind::OCTAVER:
+                slotDsps_[slotIndex].octaver.processBlock(buffer, numFrames);
+                break;
+            case SlotDspKind::NONE:
+            default:
+                break;
+        }
+        if (inTransition) {
+            const float step = 1.0f / (0.005f * sampleRate_);
+            for (int32_t i = 0; i < numFrames; ++i) {
+                if (currentMix < targetMix) currentMix = std::min(targetMix, currentMix + step);
+                else if (currentMix > targetMix) currentMix = std::max(targetMix, currentMix - step);
+                buffer[i] = dryBypassBuffer_[i] * (1.0f - currentMix) + buffer[i] * currentMix;
+            }
+            slotWetMix_[slotIndex] = currentMix;
+        }
+        return;
+    }
+
     if (slot.gateEnabled.load(std::memory_order_relaxed)) {
         slotGates_[slotIndex].processBlock(
             buffer, numFrames, sampleRate_,
@@ -184,8 +249,6 @@ void RigEngine::processSingleSlot(int32_t slotIndex, float* buffer, int32_t numF
         buffer[i] *= preGainLin;
     }
 
-    const auto moduleType = static_cast<SlotModuleType>(
-        slot.moduleType.load(std::memory_order_acquire));
     if (moduleType == SlotModuleType::NAM_AMP) {
         if (slotNamModels_[slotIndex].processAudio(buffer, namOutBuffer_.data(), numFrames)) {
             std::memcpy(buffer, namOutBuffer_.data(), static_cast<size_t>(numFrames) * sizeof(float));
@@ -241,6 +304,10 @@ void RigEngine::setInputTonestack(bool enabled, float lowDb, float midDb, float 
     globalIo_.inputMidDb.store(midDb, std::memory_order_relaxed);
     globalIo_.inputHighDb.store(highDb, std::memory_order_relaxed);
 }
+void RigEngine::setInputGate(bool enabled, float thresholdDb) noexcept {
+    globalIo_.inputGateEnabled.store(enabled, std::memory_order_relaxed);
+    globalIo_.inputGateThresholdDb.store(thresholdDb, std::memory_order_relaxed);
+}
 void RigEngine::setSlotOrder(int32_t position, int32_t slotIndex) noexcept {
     if (position >= 0 && position < MAX_SLOTS && slotIndex >= 0 && slotIndex < MAX_SLOTS) {
         routingOrder_[position].store(slotIndex, std::memory_order_release);
@@ -262,21 +329,24 @@ void RigEngine::setSlotKnob(int32_t slotIndex, int32_t knobIndex, float valueDb)
         slots_[slotIndex].knobs[knobIndex].store(valueDb, std::memory_order_relaxed);
     }
 }
+void RigEngine::setSlotEqEnabled(int32_t slotIndex, bool enabled) noexcept {
+    if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
+        slots_[slotIndex].eqEnabled.store(enabled, std::memory_order_relaxed);
+    }
+}
 void RigEngine::setSlotGate(int32_t slotIndex, bool enabled, float thresholdDb) noexcept {
     if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
         slots_[slotIndex].gateEnabled.store(enabled, std::memory_order_relaxed);
         slots_[slotIndex].gateThresholdDb.store(thresholdDb, std::memory_order_relaxed);
     }
 }
-void RigEngine::setSlotEqEnabled(int32_t slotIndex, bool enabled) noexcept {
-    if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
-        slots_[slotIndex].eqEnabled.store(enabled, std::memory_order_relaxed);
-    }
-}
 void RigEngine::setSlotNamModel(int32_t slotIndex, INamModel* newModel) {
     if (slotIndex >= 0 && slotIndex < MAX_SLOTS) {
         slotNamModels_[slotIndex].swapModel(newModel);
-        if (isEngineRunning()) {
+        const bool isSlotActive =
+            (slots_[slotIndex].bypassState.load(std::memory_order_acquire) ==
+             static_cast<int32_t>(SlotBypassState::ACTIVE));
+        if (isEngineRunning() && isSlotActive) {
             triggerMicroFade();
         }
     } else {
@@ -313,8 +383,16 @@ void RigEngine::reclaimRetiredModels() {
 }
 
 void RigEngine::setUnifiedChainOrder(const int32_t* nodeIds, int32_t count) noexcept {
-    if (!nodeIds || count <= 0) return;
-    const int32_t n = std::min<int32_t>(count, MAX_CHAIN_NODES);
+    if (!nodeIds || count < 0 || count > MAX_CHAIN_NODES) {
+        // Reject the whole update instead of truncating a scene silently.
+        // Node ids form a namespace of NODE_ID_COUNT entries, but only
+        // MAX_CHAIN_NODES of them may be scheduled in one chain.
+        return;
+    }
+    for (int32_t i = 0; i < count; ++i) {
+        if (nodeIds[i] < 0 || nodeIds[i] >= NODE_ID_COUNT) return;
+    }
+    const int32_t n = count;
     bool changed = (unifiedChainLength_.load(std::memory_order_relaxed) != n);
     for (int32_t i = 0; i < n; ++i) {
         if (unifiedChainOrder_[i].load(std::memory_order_relaxed) != nodeIds[i]) {
@@ -338,6 +416,66 @@ void RigEngine::setDspDelayParams(bool enabled, float timeMs, float feedback, fl
 
 void RigEngine::setDspReverbParams(bool enabled, float decaySec, float tone, float mix) noexcept {
     reverb_.setParams(enabled, decaySec, tone, mix);
+}
+
+void RigEngine::setDspCompressorParams(bool enabled, float thresholdDb, float ratio,
+                                       float attackMs, float releaseMs, float makeupDb,
+                                       float kneeDb, float mix) noexcept {
+    compressor_.setParams(enabled, thresholdDb, ratio, attackMs, releaseMs,
+                          makeupDb, kneeDb, mix);
+}
+
+void RigEngine::setDspWhammyParams(bool enabled, float semitones, float pedal, float dryMix) noexcept {
+    whammy_.setParams(enabled, semitones, pedal, dryMix);
+}
+
+void RigEngine::setDspOctaverParams(bool enabled, float sub1, float sub2, float octUp,
+                                    float dry, float tone) noexcept {
+    octaver_.setParams(enabled, sub1, sub2, octUp, dry, tone);
+}
+
+void RigEngine::setSlotDspChorusParams(int32_t slotIndex, bool enabled, float rateHz,
+                                       float depth, float tone, float mix) noexcept {
+    if (slotIndex < 0 || slotIndex >= MAX_SLOTS) return;
+    slots_[slotIndex].dspKind.store(static_cast<int32_t>(SlotDspKind::CHORUS), std::memory_order_release);
+    slotDsps_[slotIndex].chorus.setParams(enabled, rateHz, depth, tone, mix);
+}
+
+void RigEngine::setSlotDspDelayParams(int32_t slotIndex, bool enabled, float timeMs,
+                                      float feedback, float tone, float mix) noexcept {
+    if (slotIndex < 0 || slotIndex >= MAX_SLOTS) return;
+    slots_[slotIndex].dspKind.store(static_cast<int32_t>(SlotDspKind::DELAY), std::memory_order_release);
+    slotDsps_[slotIndex].delay.setParams(enabled, timeMs, feedback, tone, mix);
+}
+
+void RigEngine::setSlotDspReverbParams(int32_t slotIndex, bool enabled, float decaySec,
+                                       float tone, float mix) noexcept {
+    if (slotIndex < 0 || slotIndex >= MAX_SLOTS) return;
+    slots_[slotIndex].dspKind.store(static_cast<int32_t>(SlotDspKind::REVERB), std::memory_order_release);
+    slotDsps_[slotIndex].reverb.setParams(enabled, decaySec, tone, mix);
+}
+
+void RigEngine::setSlotDspCompressorParams(int32_t slotIndex, bool enabled, float thresholdDb,
+                                           float ratio, float attackMs, float releaseMs,
+                                           float makeupDb, float kneeDb, float mix) noexcept {
+    if (slotIndex < 0 || slotIndex >= MAX_SLOTS) return;
+    slots_[slotIndex].dspKind.store(static_cast<int32_t>(SlotDspKind::COMPRESSOR), std::memory_order_release);
+    slotDsps_[slotIndex].compressor.setParams(enabled, thresholdDb, ratio, attackMs, releaseMs,
+                                              makeupDb, kneeDb, mix);
+}
+
+void RigEngine::setSlotDspWhammyParams(int32_t slotIndex, bool enabled, float semitones,
+                                       float pedal, float dryMix) noexcept {
+    if (slotIndex < 0 || slotIndex >= MAX_SLOTS) return;
+    slots_[slotIndex].dspKind.store(static_cast<int32_t>(SlotDspKind::WHAMMY), std::memory_order_release);
+    slotDsps_[slotIndex].whammy.setParams(enabled, semitones, pedal, dryMix);
+}
+
+void RigEngine::setSlotDspOctaverParams(int32_t slotIndex, bool enabled, float sub1,
+                                        float sub2, float octUp, float dry, float tone) noexcept {
+    if (slotIndex < 0 || slotIndex >= MAX_SLOTS) return;
+    slots_[slotIndex].dspKind.store(static_cast<int32_t>(SlotDspKind::OCTAVER), std::memory_order_release);
+    slotDsps_[slotIndex].octaver.setParams(enabled, sub1, sub2, octUp, dry, tone);
 }
 
 void RigEngine::triggerMicroFade() noexcept {

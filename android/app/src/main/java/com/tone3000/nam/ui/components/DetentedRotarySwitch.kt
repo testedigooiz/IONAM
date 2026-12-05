@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,7 +76,7 @@ fun DetentedRotarySwitch(
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = palette.rackPanel,
-        border = BorderStroke(1.dp, palette.knobTrackFill.copy(alpha = 0.6f)),
+        border = BorderStroke(1.dp, palette.knobTrackFill),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -124,7 +125,7 @@ fun DetentedRotarySwitch(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                         contentDescription = "Variante anterior",
-                        tint = if (safeIndex > 0) palette.inkPrimary else palette.inkSecondary.copy(alpha = 0.35f),
+                        tint = if (safeIndex > 0) palette.inkPrimary else Color(0xFF475569),
                         modifier = Modifier.padding(6.dp)
                     )
                 }
@@ -235,7 +236,7 @@ fun DetentedRotarySwitch(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = "Próxima variante",
-                        tint = if (safeIndex < totalCount - 1) palette.inkPrimary else palette.inkSecondary.copy(alpha = 0.35f),
+                        tint = if (safeIndex < totalCount - 1) palette.inkPrimary else Color(0xFF475569),
                         modifier = Modifier.padding(6.dp)
                     )
                 }

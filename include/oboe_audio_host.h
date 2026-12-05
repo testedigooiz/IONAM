@@ -34,6 +34,9 @@ public:
     void setPreferredDevices(int32_t inputDeviceId, int32_t outputDeviceId);
     void setAudioRouteTargets(int32_t inputDeviceId, bool inputAvailable,
                               int32_t outputDeviceId, bool outputAvailable);
+    void setTestRiffEnabled(bool enabled) noexcept {
+        testRiffEnabled_.store(enabled, std::memory_order_release);
+    }
     int32_t actualInputDeviceId() const noexcept { return actualInputDeviceId_.load(std::memory_order_relaxed); }
     int32_t actualOutputDeviceId() const noexcept { return actualOutputDeviceId_.load(std::memory_order_relaxed); }
     void resetXRuns() noexcept;
@@ -68,6 +71,7 @@ private:
     RigEngine& engine_;
     std::mutex streamMutex_;
     std::atomic<bool> running_{false};
+    std::atomic<bool> testRiffEnabled_{false};
     std::atomic<int32_t> sampleRate_{48000};
     std::atomic<int32_t> framesPerBurst_{192};
     int32_t preferredSampleRate_{48000};
@@ -80,6 +84,7 @@ private:
     std::atomic<int32_t> actualOutputDeviceId_{-1};
     std::atomic<uint32_t> xRunBaseline_{0};
     int32_t maxBlockFrames_{1024};
+    uint64_t riffSampleIndex_{0};
 
     std::vector<float> inputScratch_;
 

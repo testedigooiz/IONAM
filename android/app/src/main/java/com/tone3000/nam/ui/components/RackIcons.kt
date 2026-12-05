@@ -84,7 +84,7 @@ fun CenasNavIcon(
 
         // Connecting horizontal signal cable
         drawLine(
-            color = color.copy(alpha = 0.85f),
+            color = color,
             start = Offset(0.08f * w, centerY),
             end = Offset(0.92f * w, centerY),
             strokeWidth = strokeW,
@@ -169,14 +169,14 @@ fun TunerIcon(
         // Acoustic sound resonance ticks
         val waveStroke = (strokeW * 0.7f).coerceAtLeast(1.2f)
         drawLine(
-            color = color.copy(alpha = 0.5f),
+            color = color,
             start = Offset(w * 0.16f, h * 0.22f),
             end = Offset(w * 0.24f, h * 0.28f),
             strokeWidth = waveStroke,
             cap = StrokeCap.Round
         )
         drawLine(
-            color = color.copy(alpha = 0.5f),
+            color = color,
             start = Offset(w * 0.84f, h * 0.22f),
             end = Offset(w * 0.76f, h * 0.28f),
             strokeWidth = waveStroke,
@@ -209,7 +209,7 @@ fun MetronomeIcon(
 
         drawPath(
             path = bodyPath,
-            color = color.copy(alpha = 0.25f),
+            color = Color(0xFF1A222D),
             style = Fill
         )
         drawPath(
@@ -258,7 +258,7 @@ private fun DrawScope.drawPedalIcon(w: Float, h: Float, color: Color, strokeW: F
     // Stompbox body
     val body = RectF(w * 0.22f, h * 0.12f, w * 0.78f, h * 0.88f)
     drawRoundRect(
-        color = color.copy(alpha = 0.2f),
+        color = Color(0xFF1A222D),
         topLeft = Offset(body.left, body.top),
         size = Size(body.width, body.height),
         cornerRadius = CornerRadius(w * 0.1f, w * 0.1f)
@@ -312,7 +312,7 @@ private fun DrawScope.drawHeadIcon(w: Float, h: Float, color: Color, strokeW: Fl
     val top = h * 0.22f
     val height = h * 0.64f
     drawRoundRect(
-        color = color.copy(alpha = 0.2f),
+        color = Color(0xFF1A222D),
         topLeft = Offset(w * 0.10f, top),
         size = Size(w * 0.80f, height),
         cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
@@ -328,7 +328,7 @@ private fun DrawScope.drawHeadIcon(w: Float, h: Float, color: Color, strokeW: Fl
     // Horizontal control panel line dividing grill and knobs
     val panelY = top + height * 0.52f
     drawLine(
-        color = color.copy(alpha = 0.5f),
+        color = color,
         start = Offset(w * 0.10f, panelY),
         end = Offset(w * 0.90f, panelY),
         strokeWidth = strokeW * 0.7f
@@ -350,7 +350,7 @@ private fun DrawScope.drawCabIcon(w: Float, h: Float, color: Color, strokeW: Flo
     val height = h * 0.72f
 
     drawRoundRect(
-        color = color.copy(alpha = 0.2f),
+        color = Color(0xFF1A222D),
         topLeft = Offset(left, top),
         size = Size(width, height),
         cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
@@ -407,7 +407,7 @@ private fun DrawScope.drawRigIcon(w: Float, h: Float, color: Color, strokeW: Flo
     val headLeft = w * 0.12f
 
     drawRoundRect(
-        color = color.copy(alpha = 0.25f),
+        color = Color(0xFF1A222D),
         topLeft = Offset(headLeft, headTop),
         size = Size(headW, headH),
         cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
@@ -434,7 +434,7 @@ private fun DrawScope.drawRigIcon(w: Float, h: Float, color: Color, strokeW: Flo
     val cabLeft = w * 0.10f
 
     drawRoundRect(
-        color = color.copy(alpha = 0.25f),
+        color = Color(0xFF1A222D),
         topLeft = Offset(cabLeft, cabTop),
         size = Size(cabW, cabH),
         cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
@@ -497,16 +497,16 @@ private fun DrawScope.drawChorusIcon(w: Float, h: Float, color: Color, strokeW: 
     }
     drawPath(
         path = path2,
-        color = color.copy(alpha = 0.55f),
+        color = Color(0xFF94A3B8),
         style = Stroke(width = strokeW * 0.85f, cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
 }
 
 private fun DrawScope.drawDelayIcon(w: Float, h: Float, color: Color, strokeW: Float) {
-    // Decaying echo pulses (4 bars with decreasing height and alpha)
+    // Decaying echo pulses (4 bars with decreasing height)
     val pulseX = listOf(w * 0.20f, w * 0.40f, w * 0.60f, w * 0.80f)
     val pulseH = listOf(h * 0.70f, h * 0.52f, h * 0.36f, h * 0.22f)
-    val pulseAlpha = listOf(1.0f, 0.75f, 0.50f, 0.30f)
+    val pulseColors = listOf(color, Color(0xFFCBD5E1), Color(0xFF94A3B8), Color(0xFF64748B))
 
     for (i in pulseX.indices) {
         val x = pulseX[i]
@@ -514,7 +514,7 @@ private fun DrawScope.drawDelayIcon(w: Float, h: Float, color: Color, strokeW: F
         val top = h * 0.5f - pH * 0.5f
         val bottom = h * 0.5f + pH * 0.5f
         drawLine(
-            color = color.copy(alpha = pulseAlpha[i]),
+            color = pulseColors[i],
             start = Offset(x, top),
             end = Offset(x, bottom),
             strokeWidth = strokeW * 1.1f,
@@ -524,7 +524,7 @@ private fun DrawScope.drawDelayIcon(w: Float, h: Float, color: Color, strokeW: F
 
     // Delay echo feedback line at bottom
     drawLine(
-        color = color.copy(alpha = 0.4f),
+        color = Color(0xFF64748B),
         start = Offset(w * 0.15f, h * 0.88f),
         end = Offset(w * 0.85f, h * 0.88f),
         strokeWidth = strokeW * 0.6f,
@@ -548,7 +548,7 @@ private fun DrawScope.drawReverbIcon(w: Float, h: Float, color: Color, strokeW: 
         lineTo(cx - rw, cy - ch + rh * 2f)
         close()
     }
-    drawPath(path = topDiamond, color = color.copy(alpha = 0.2f), style = Fill)
+    drawPath(path = topDiamond, color = Color(0xFF1A222D), style = Fill)
     drawPath(path = topDiamond, color = color, style = Stroke(width = strokeW * 0.8f))
 
     // Vertical corner ribs
@@ -591,7 +591,7 @@ private fun DrawScope.drawEmptyIcon(w: Float, h: Float, color: Color, strokeW: F
     val height = h * 0.76f
 
     drawRoundRect(
-        color = color.copy(alpha = 0.6f),
+        color = Color(0xFF475569),
         topLeft = Offset(left, top),
         size = Size(width, height),
         cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),

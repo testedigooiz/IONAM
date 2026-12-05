@@ -1,0 +1,7 @@
+{
+  "name": "IONAM — CORDEX Audio Platform",
+  "description": "Guitar DSP workstation and Neural Amp Modeler (NAM) & IR modular rig host with real-time Web Audio processing, scenes, chromatic tuner, and studio metronome.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}

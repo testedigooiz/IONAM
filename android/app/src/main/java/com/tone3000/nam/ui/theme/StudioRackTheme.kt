@@ -2,7 +2,6 @@ package com.tone3000.nam.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -11,7 +10,6 @@ import androidx.compose.ui.graphics.Color
 
 @Immutable
 data class CordexRackPalette(
-    val isDark: Boolean,
     val chassisBg: Color,
     val railBg: Color,
     val railGroove: Color,
@@ -31,7 +29,6 @@ data class CordexRackPalette(
 )
 
 val DarkSilverOlivePalette = CordexRackPalette(
-    isDark = true,
     chassisBg = Color(0xFF1E242B),
     railBg = Color(0xFF252D36),
     railGroove = Color(0xFF161B21),
@@ -50,32 +47,10 @@ val DarkSilverOlivePalette = CordexRackPalette(
     accent = Color(0xFF14F1D9)
 )
 
-// Modo Claro: Frente de Amplificador / Rack em Alumínio Escovado (sem branco puro estourado)
-val LightBrushedAluminumPalette = CordexRackPalette(
-    isDark = false,
-    chassisBg = Color(0xFFBAC4D0),
-    railBg = Color(0xFFA7B2C0),
-    railGroove = Color(0xFF626F80),
-    faceplateStart = Color(0xFFD6DEE8),
-    faceplateEnd = Color(0xFFC4CEDB),
-    faceplateBorder = Color(0xFF6B7888),
-    chamferHighlight = Color(0xFFE8EEF5),
-    cardBg = Color(0xFFD5DDE7),
-    cardBorder = Color(0xFF6E7C8E),
-    selectedBg = Color(0xFFE2E8F0),
-    selectedBorder = Color(0xFF0F766E),
-    oledBg = Color(0xFF12171D),
-    oledInsetBorder = Color(0xFF475569),
-    textPrimary = Color(0xFF141A22),
-    textSecondary = Color(0xFF3A4654),
-    accent = Color(0xFF0F766E)
-)
-
 val LocalCordexPalette = staticCompositionLocalOf { DarkSilverOlivePalette }
 
 @Immutable
 data class StudioRackPalette(
-    val isDark: Boolean,
     val chassisBg: Color,
     val chassisBgEnd: Color,
     val rackPanel: Color,
@@ -105,7 +80,6 @@ data class StudioRackPalette(
 )
 
 val StudioRackDarkPalette = StudioRackPalette(
-    isDark = true,
     chassisBg = DarkSilverOlivePalette.chassisBg,
     chassisBgEnd = DarkSilverOlivePalette.chassisBg,
     rackPanel = Color(0xFF28313B),
@@ -134,70 +108,25 @@ val StudioRackDarkPalette = StudioRackPalette(
     knobTrackFill = DarkSilverOlivePalette.accent
 )
 
-val StudioRackLightPalette = StudioRackPalette(
-    isDark = false,
-    chassisBg = LightBrushedAluminumPalette.chassisBg,
-    chassisBgEnd = LightBrushedAluminumPalette.railBg,
-    rackPanel = LightBrushedAluminumPalette.faceplateEnd,
-    rackPanelElevated = LightBrushedAluminumPalette.cardBg,
-    rackBorder = LightBrushedAluminumPalette.cardBorder,
-    inkPrimary = LightBrushedAluminumPalette.textPrimary,
-    inkSecondary = LightBrushedAluminumPalette.textSecondary,
-    accentLedActive = Color(0xFF059669),
-    accentLedBypass = Color(0xFFB45309),
-    accentLedWarn = Color(0xFFB45309),
-    accentLedClip = Color(0xFFBE123C),
-    pedalColor = Color(0xFFD97706),
-    headColor = Color(0xFFE11D48),
-    cabColor = Color(0xFF0284C7),
-    rigColor = Color(0xFF059669),
-    chorusColor = Color(0xFF7E22CE),
-    delayColor = Color(0xFF0284C7),
-    reverbColor = Color(0xFF0F766E),
-    uiAccentColor = LightBrushedAluminumPalette.accent,
-    masterKnobColor = Color(0xFF334155),
-    destructiveColor = Color(0xFFB91C1C),
-    standbyLedColor = Color(0xFF626F80),
-    knobBody = Color(0xFF4B5563),
-    knobRim = LightBrushedAluminumPalette.faceplateBorder,
-    knobTrackBg = LightBrushedAluminumPalette.railBg,
-    knobTrackFill = LightBrushedAluminumPalette.accent
-)
-
 val LocalStudioRackPalette = staticCompositionLocalOf { StudioRackDarkPalette }
 
 @Composable
 fun StudioRackTheme(
-    darkTheme: Boolean,
     content: @Composable () -> Unit
 ) {
-    val cordexPalette = if (darkTheme) DarkSilverOlivePalette else LightBrushedAluminumPalette
-    val palette = if (darkTheme) StudioRackDarkPalette else StudioRackLightPalette
-    val colorScheme = if (darkTheme) {
-        darkColorScheme(
-            primary = cordexPalette.accent,
-            secondary = palette.accentLedActive,
-            background = cordexPalette.chassisBg,
-            surface = cordexPalette.cardBg,
-            surfaceVariant = cordexPalette.selectedBg,
-            onBackground = cordexPalette.textPrimary,
-            onSurface = cordexPalette.textPrimary,
-            onSurfaceVariant = cordexPalette.textSecondary,
-            outline = cordexPalette.cardBorder
-        )
-    } else {
-        lightColorScheme(
-            primary = cordexPalette.accent,
-            secondary = palette.accentLedActive,
-            background = cordexPalette.chassisBg,
-            surface = cordexPalette.cardBg,
-            surfaceVariant = cordexPalette.selectedBg,
-            onBackground = cordexPalette.textPrimary,
-            onSurface = cordexPalette.textPrimary,
-            onSurfaceVariant = cordexPalette.textSecondary,
-            outline = cordexPalette.cardBorder
-        )
-    }
+    val cordexPalette = DarkSilverOlivePalette
+    val palette = StudioRackDarkPalette
+    val colorScheme = darkColorScheme(
+        primary = cordexPalette.accent,
+        secondary = palette.accentLedActive,
+        background = cordexPalette.chassisBg,
+        surface = cordexPalette.cardBg,
+        surfaceVariant = cordexPalette.selectedBg,
+        onBackground = cordexPalette.textPrimary,
+        onSurface = cordexPalette.textPrimary,
+        onSurfaceVariant = cordexPalette.textSecondary,
+        outline = cordexPalette.cardBorder
+    )
 
     CompositionLocalProvider(
         LocalCordexPalette provides cordexPalette,

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.tone3000.nam.ui.theme.LocalCordexPalette
 import java.util.Locale
@@ -118,6 +119,7 @@ fun Modifier.tactileMechanicalPress(
 fun RackFaceplateContainer(
     modifier: Modifier = Modifier,
     useOliveOrAmpPlate: Boolean = true,
+    contentPadding: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalCordexPalette.current
@@ -155,7 +157,7 @@ fun RackFaceplateContainer(
                     drawCircle(color = screwColor, radius = r, center = pt)
                 }
             }
-            .padding(12.dp),
+            .padding(contentPadding),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content
     )
@@ -165,40 +167,27 @@ fun RackFaceplateContainer(
 fun RackModuleCard(
     style: RackFaceplateStyle = RackFaceplateStyle.CARBON,
     modifier: Modifier = Modifier,
+    verticalContentPadding: Dp = 11.dp,
+    verticalContentSpacing: Dp = 8.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val cordex = LocalCordexPalette.current
-    val (bgBrush, borderColor, bevelColor) = if (cordex.isDark) {
-        when (style) {
-            RackFaceplateStyle.CARBON -> Triple(
-                Brush.verticalGradient(listOf(Color(0xFF28313B), Color(0xFF222A33))),
-                Color(0xFF4A5768),
-                cordex.chamferHighlight
-            )
-            RackFaceplateStyle.TITANIUM -> Triple(
-                Brush.verticalGradient(listOf(Color(0xFF313C48), Color(0xFF27303A))),
-                Color(0xFF58677A),
-                Color(0xFF7D8FA6)
-            )
-            RackFaceplateStyle.GRAPHITE -> Triple(
-                Brush.verticalGradient(listOf(Color(0xFF28313B), Color(0xFF222A33))),
-                Color(0xFF4A5768),
-                cordex.chamferHighlight
-            )
-        }
-    } else {
-        when (style) {
-            RackFaceplateStyle.TITANIUM -> Triple(
-                Brush.verticalGradient(listOf(cordex.selectedBg, cordex.faceplateEnd)),
-                cordex.faceplateBorder,
-                cordex.chamferHighlight
-            )
-            else -> Triple(
-                Brush.verticalGradient(listOf(cordex.faceplateStart, cordex.faceplateEnd)),
-                cordex.faceplateBorder,
-                cordex.chamferHighlight
-            )
-        }
+    val (bgBrush, borderColor, bevelColor) = when (style) {
+        RackFaceplateStyle.CARBON -> Triple(
+            Brush.verticalGradient(listOf(Color(0xFF28313B), Color(0xFF222A33))),
+            Color(0xFF4A5768),
+            cordex.chamferHighlight
+        )
+        RackFaceplateStyle.TITANIUM -> Triple(
+            Brush.verticalGradient(listOf(Color(0xFF313C48), Color(0xFF27303A))),
+            Color(0xFF58677A),
+            Color(0xFF7D8FA6)
+        )
+        RackFaceplateStyle.GRAPHITE -> Triple(
+            Brush.verticalGradient(listOf(Color(0xFF28313B), Color(0xFF222A33))),
+            Color(0xFF4A5768),
+            cordex.chamferHighlight
+        )
     }
 
     Column(
@@ -226,8 +215,8 @@ fun RackModuleCard(
                     drawCircle(color = borderColor, radius = r, center = pt)
                 }
             }
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 12.dp, vertical = verticalContentPadding),
+        verticalArrangement = Arrangement.spacedBy(verticalContentSpacing),
         content = content
     )
 }
@@ -238,11 +227,13 @@ fun RackModuleCard(
 @Composable
 fun TechPlateBox(
     modifier: Modifier = Modifier,
+    contentPadding: Dp = 12.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     RackFaceplateContainer(
         modifier = modifier,
         useOliveOrAmpPlate = true,
+        contentPadding = contentPadding,
         content = content
     )
 }
@@ -257,19 +248,13 @@ fun OledReadoutBox(
     deviceName: String,
     levelDbfs: Float,
     accentColor: Color,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val cordex = LocalCordexPalette.current
-    val oledAccent = if (cordex.isDark) {
-        accentColor
-    } else {
-        // High-luminance OLED phosphor colors on dark #12171D glass in Light mode too
-        when {
-            accentColor.blue > accentColor.green && accentColor.blue > accentColor.red -> Color(0xFF38BDF8)
-            else -> Color(0xFF22FF9E)
-        }
-    }
+    val oledAccent = accentColor
     val norm = ((levelDbfs + 72f) / 72f).coerceIn(0f, 1f)
+    val levelText = String.format(Locale.US, "%5.1fdB", levelDbfs.coerceAtLeast(-96.0f))
 
     Surface(
         shape = RoundedCornerShape(6.dp),
@@ -277,6 +262,64 @@ fun OledReadoutBox(
         border = BorderStroke(1.dp, cordex.oledInsetBorder),
         modifier = modifier.fillMaxWidth()
     ) {
+        if (compact) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = label,
+                    color = Color(0xFF94A3B8),
+                    fontSize = 7.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    text = deviceName,
+                    color = oledAccent,
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = levelText,
+                    color = Color(0xFFF8FAFC),
+                    fontSize = 8.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF1E293B))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(norm)
+                        .height(3.dp)
+                        .background(oledAccent)
+                )
+            }
+        }
+        } else {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -304,7 +347,6 @@ fun OledReadoutBox(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            // Compact OLED level bar
             Box(
                 modifier = Modifier
                     .width(52.dp)
@@ -319,16 +361,17 @@ fun OledReadoutBox(
                         .background(oledAccent)
                 )
             }
-            Text(
-                text = String.format(Locale.US, "%5.1fdB", levelDbfs.coerceAtLeast(-96.0f)),
+                Text(
+                text = levelText,
                 color = Color(0xFFF8FAFC),
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
                 style = TextStyle(fontFeatureSettings = "tnum"),
-                maxLines = 1,
-                softWrap = false
+                    maxLines = 1,
+                    softWrap = false
             )
+        }
         }
     }
 }

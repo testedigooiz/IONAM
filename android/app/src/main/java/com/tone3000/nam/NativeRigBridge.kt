@@ -38,6 +38,8 @@ object NativeRigBridge {
         highDb: Float
     )
 
+    external fun setInputGate(enabled: Boolean, thresholdDb: Float)
+
     external fun setSlotConfig(
         slotIdx: Int,
         moduleType: Int,
@@ -46,14 +48,84 @@ object NativeRigBridge {
         gateThreshDb: Float
     )
 
-    external fun setSlotEqEnabled(slotIdx: Int, eqEnabled: Boolean)
+    external fun setSlotEqEnabled(slotIdx: Int, enabled: Boolean)
 
     external fun setSlotKnob(slotIdx: Int, knobIdx: Int, valueDb: Float)
-    external fun setSlotOrder(pos0: Int, pos1: Int, pos2: Int, pos3: Int)
+    external fun setSlotOrder(order: IntArray)
     external fun setUnifiedChainOrder(nodeIds: IntArray)
     external fun setDspChorusParams(enabled: Boolean, rateHz: Float, depth: Float, tone: Float, mix: Float)
     external fun setDspDelayParams(enabled: Boolean, timeMs: Float, feedback: Float, tone: Float, mix: Float)
     external fun setDspReverbParams(enabled: Boolean, decaySec: Float, tone: Float, mix: Float)
+    external fun setDspCompressorParams(
+        enabled: Boolean,
+        thresholdDb: Float,
+        ratio: Float,
+        attackMs: Float,
+        releaseMs: Float,
+        makeupDb: Float,
+        kneeDb: Float,
+        mix: Float
+    )
+    external fun setDspWhammyParams(enabled: Boolean, semitones: Float, pedal: Float, dryMix: Float)
+    external fun setDspOctaverParams(
+        enabled: Boolean,
+        sub1: Float,
+        sub2: Float,
+        octUp: Float,
+        dry: Float,
+        tone: Float
+    )
+
+    external fun setSlotDspChorusParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        rateHz: Float,
+        depth: Float,
+        tone: Float,
+        mix: Float
+    )
+    external fun setSlotDspDelayParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        timeMs: Float,
+        feedback: Float,
+        tone: Float,
+        mix: Float
+    )
+    external fun setSlotDspReverbParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        decaySec: Float,
+        tone: Float,
+        mix: Float
+    )
+    external fun setSlotDspCompressorParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        thresholdDb: Float,
+        ratio: Float,
+        attackMs: Float,
+        releaseMs: Float,
+        makeupDb: Float,
+        kneeDb: Float,
+        mix: Float
+    )
+    external fun setSlotDspWhammyParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        semitones: Float,
+        pedal: Float,
+        dryMix: Float
+    )
+    external fun setSlotDspOctaverParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        sub1: Float,
+        sub2: Float,
+        octUp: Float,
+        dry: Float,
+        tone: Float
+    )
 
     external fun loadSlotNamFromFile(slotIdx: Int, filePath: String, sampleRate: Double): Boolean
     external fun loadSlotNamFromJson(slotIdx: Int, jsonText: String, sampleRate: Double): Boolean
@@ -65,6 +137,7 @@ object NativeRigBridge {
         outputDeviceId: Int,
         outputAvailable: Boolean
     )
+    external fun setTestRiffEnabled(enabled: Boolean)
     external fun resetXRuns()
 
     external fun getTelemetry(outValues: FloatArray): Boolean
