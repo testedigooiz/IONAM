@@ -26,20 +26,20 @@ Se algo aqui precisar mudar, Rodrigo diz explicitamente e este arquivo é editad
 
 ## 1. PARÂMETROS NUMÉRICOS IMUTÁVEIS
 
-Confirmados em `include/engine_types.h` e `model/RigModels.kt` em 2026-11-29:
+Confirmados em `include/engine_types.h` e `model/RigModels.kt` em 2026-12-04:
 
 | Constante | Valor | Significado |
 |---|---:|---|
-| `MAX_SLOTS` | **6** | slots NAM/efeito independentes no motor |
-| `MAX_CHAIN_NODES` | **8** | máximo de nós escalonados na cadeia |
-| `NODE_ID_COUNT` | **10** | namespace de IDs (0..5 slots, 6 chorus, 7 delay, 8 reverb, 9 compressor) |
-| `MAX_CHAIN_SLOTS` (Kotlin) | **8** | cartões na UI, por compatibilidade com cenas salvas |
+| `MAX_SLOTS` | **32** | slots NAM/efeito independentes no motor |
+| `MAX_CHAIN_NODES` | **40** | máximo de nós escalonados na cadeia |
+| `NODE_ID_COUNT` | **38** | namespace de IDs (`0..31` slots, `32 chorus`, `33 delay`, `34 reverb`, `35 compressor`, `36 whammy`, `37 octaver`) |
+| `MAX_CHAIN_SLOTS` (Kotlin) | **32** | cartões na UI, por compatibilidade com cenas salvas |
 | Telemetria JNI | **13 floats** | `TELEMETRY_VISIBLE_SLOTS = 4` — offsets não podem mudar |
 | Taxa de amostragem padrão | **48 kHz** | 96 kHz só por oversampling ativo |
 | Buffer / latência | **240 frames / ~5 ms** | `PerformanceMode::LowLatency`, `SharingMode::Exclusive` |
 
 - `setUnifiedChainOrder` **recusa** array com `count > MAX_CHAIN_NODES` ou ID inválido — nunca trunca em silêncio.
-- `resolveNativeNamSlot` e `pushSceneToNative` mapeiam `slotIndex` para a faixa nativa com `% 6`.
+- `resolveNativeNamSlot` e `pushSceneToNative` mapeiam `slotIndex` para a faixa nativa com `% 32`.
 - ⚠️ `CORDEX_MASTER_HANDOFF.md` diz `MAX_SLOTS=4` / `MAX_CHAIN_NODES=7` — **está DESATUALIZADO**. Os valores acima são os reais.
 
 ---
@@ -65,30 +65,42 @@ Confirmados em `include/engine_types.h` e `model/RigModels.kt` em 2026-11-29:
 - Base atual do claro (v0.6+): `#EDF0F7` fundo, `#ECEEF5` faixas, `#DEE0E8` botões, `#2D6CDF` acento.
 - `LightMaterials.faceplate` = `Brush.verticalGradient(Cream, Ivory, Ivory, IvoryShade)` — **não pintar de amarelo/branco por cima**. Já foi tentado e rejeitado.
 
-### Cores funcionais — INTOCADAS nos dois temas (`CenasCategory`)
+### Cores funcionais de hardware — IMUTÁVEIS (`CenasCategory` & Tipos)
 
-| Categoria | Cor |
-|---|---|
-| PEDAL | azul `#0070E0` |
-| AMP | bege `#E8DEC3` |
-| HEAD | âmbar `#F59E0B` |
-| CAB_IR | vermelho `#DC2626` |
-| RIG | verde `#059669` |
-| DSP | ciano `#0891B2` |
+| Categoria / Tipo | Corpo Sólido Único | Tinta | Acento / Borda (`Cor X`) |
+|---|---|---|---|
+| PEDAL (Overdrive / Genérico) | verde `#1E6F3A` | `#FFFFFF` | `#4ADE80` |
+| PEDAL (Booster / Clean Boost) | vinho vivido `#B8144E` | `#FFFFFF` | `#F472B6` |
+| PEDAL (Distortion Classic) | laranja `#C84A12` | `#FFFFFF` | `#FB923C` |
+| PEDAL (Distortion High Gain — Pro Co RAT) | creme marfim `#EAE2CC` | `#14120E` | `#FACC15` |
+| PEDAL (Fuzz) | vermelho rubi `#9E1B24` | `#FFFFFF` | `#FB7185` |
+| PEDAL (Flanger) | magenta `#7D266B` | `#FFFFFF` | `#E879F9` |
+| PEDAL (Pre Amp) | oliva musgo `#5B8728` | `#FFFFFF` | `#A3E635` |
+| PEDAL (Noise Gate) | ardósia fria `#526075` | `#FFFFFF` | `#CBD5E1` |
+| AMP (Desenho Mestre — Fender Silverface) | aço escovado `#B8C0C8` (rajaduras horizontais metálicas) | `#0D1117` | `#DCE3EA` |
+| HEAD (Desenho Mestre — Marshall, incl. High Gain) | dourado escovado `#C29838` (rajaduras horizontais metálicas) | `#12100B` | `#F2CA63` |
+| CAB / IR (Desenho Mestre — Madeira & Preto Vintage) | marrom listrado `#4E2C1A` (+ barra preta `#0B0E14`) | `#FAF5EF` | `#C48B5C` |
+| RIG | ardósia `#475569` | `#FFFFFF` | `#CBD5E1` |
+| DSP (Chorus / Delay / Reverb / Comp) | ciano `#0D7490` / azul `#1D4B8F` / roxo `#5B3B8C` / aço `#4E607A` | `#FFFFFF` | `#22D3EE` / `#60A5FA` / `#A78BFA` / `#94A3B8` |
+| DSP (Whammy / Octaver) | índigo `#4338CA` / turquesa `#0D9488` | `#FFFFFF` | `#818CF8` / `#5EEAD4` |
 
-`StudioRackPalette` fica para LEDs/acessos. **`CenasCategory` é a única fonte dos cartões.** Não criar versões "claras" das categorias.
+**Proibição absoluta:**
+- **Cores fixas de Overdrive, Fuzz e Distorção:** `Overdrive` é **sempre verde** `#1E6F3A` independente do ganho; `Fuzz` é **sempre vermelho** `#9E1B24`; `Distorção Clássica` é **sempre laranja** `#C84A12`; e `Distorção High Gain` usa o card inspirado no **Pro Co Whiteface RAT** (creme `#EAE2CC` com tinta `#14120E` e acento amarelo `#FACC15`, nunca preto puro para não sumir no fundo escuro nem colidir com outros módulos). Ao importar um `.nam`/`.json` sem distinção entre clássico e high gain no JSON (ou em `Pedais`), o usuário deve escolher no prompt antes de finalizar a importação.
+- **Uniformidade dos Desenhos Mestres:** Todos os modelos **AMP** usam o mesmo desenho mestre prata escovado (`#B8C0C8` + rajaduras horizontais metálicas + `ComboAmpIcon`) e todos os modelos **HEAD** (inclusive High Gain) usam o mesmo desenho mestre dourado escovado (`#C29838` + rajaduras horizontais metálicas + `HeadAmpIcon`). Nunca customizar cor/forma individual por modelo de Amp/Head e nunca usar azul/ciano no card **AMP**.
+- **CAB Mestre com Falantes Dinâmicos via JSON:** Todos os modelos **CAB / IR** mantêm o mesmo corpo marrom listrado `#4E2C1A` com ícone quadrado. A quantidade de falantes no ícone (`1x1`, `1x2`, `2x1` ou `2x2` padrão) só pode ser alterada se essa informação existir dentro dos metadados **JSON** do arquivo `.nam`/`.json` (nunca inferida pelo nome do arquivo).
+- **Zero fundos ou textos transparentes/translúcidos** (`opacity-*`, `rgba`, `alpha`, `backdrop-blur`, `.copy(alpha=...)`) em cards, selos/badges, rótulos, botões, modais, etapas ou knobs (ex.: Remover em vermelho sólido `#B91C1C` com texto `#FFFFFF`; Beta Lab em azul sólido `#0369A1` com texto `#FFFFFF`; modais e barras em `#07090D`/`#0B0E14`/`#12151A` 100% opacos).
+- **Cor única (`Cor X`) em todo o conjunto:** Se um módulo tem `Cor X`, o cabeçalho do inspetor, os chips ativos e **todas as seções de seus knobs** (`IN`, `BASS`, `MID`, `TREB`, `OUT`, `CAPTURAS`, `GATE`, `DSP`) usam a mesma `Cor X` (`accentBorder`) 100% sólida.
 
 ---
 
-## 4. CARD DE MÓDULO — FORMATO ACEITO (v0.9/v0.10)
+## 4. CARD DE MÓDULO — FORMATO IMUTÁVEL CONSOLIDADO
 
-Formatado em **3 faixas** nos dois temas e nas duas orientações:
+Aplicável em **todas as telas e resoluções** (Web Preview e App Android em modo estritamente paisagem):
 
-1. **FAIXA 1** — ícone da categoria, `#N CATEGORIA`, rótulo técnico (`NAM` / `DSP•FX` / `A2` / `IR•WAV`), botão `✕` na extremidade direita.
-2. **FAIXA 2** — bloco do nome do modelo (`weight(1f)`, `fillColor` da categoria) + bloco `ATIVO`/`BYPASS` separado + badge (`SLIM` / `FX` / `IR` / `FULL`).
-3. **FAIXA 3** — setas em **barra larga dividida ao meio** (`weight(1f)` cada), preenchimento **sólido na cor da categoria** quando ativa, fundo neutro quando desabilitada. Glifos `⬅ ➡` no retrato, `◀ ▶` no paisagem.
-
-**Não reintroduzir** o card "pedal eskeumórfico" (carcaça, parafusos, LED jewel, footswitch, `PROCESSING • ATIVO`, setas laterais). Foi rejeitado. `GearSkinLight.kt` está sem uso — não reativar sem ordem.
+1. **Piso Mínimo Inviolável:** Largura de referência `168 px/dp` (grade 3×3 para 9 módulos + `IN` + `OUT` em `820×360`), altura mínima absoluta **`64 px/dp`** (`42 px/dp` de miolo + `22 px/dp` na barra inferior de bypass) e raio `16 px/dp` com borda `1.5 px/dp`. Nunca comprimir abaixo desse piso em viewports baixos (usar rolagem interna apenas no palco da cadeia).
+2. **Cabeçalho Interno (Mínimo):** Apenas ícone grip de 6 pontos + `#N` à esquerda e rótulo curto da categoria (`PEDAL`, `AMP`, `HEAD`, `CAB`, `DSP`) à direita. Proibido adicionar `✕`, selos `FULL/SLIM/A1/A2` ou badges extras dentro do card.
+3. **Miolo Único + Ícone de Referência Ampliado:** Ícone vetorial ampliado à esquerda (**`30 px/dp`** no compacto/celular e **`38 px`** no desktop; `24 px/22 dp` no cabeçalho do inspetor) ao lado do nome do modelo em até **2 linhas** (`10px`, entrelinha `11.5px`, negrito). Zero segunda linha de subtexto ou status. Cards em bypass (`OFF`) mantêm 100% da cor sólida e listras originais, sinalizando `OFF` apenas na borda `#475569` e na barra inferior de bypass.
+4. **Barra Inferior de Bypass (Preto Vintage 100% Sólido `#0B0E14`, borda `#05070A`):** Toda a faixa inferior é tocável para alternar bypass, sem LED separado à esquerda; FootSwitch circular central abriga o LED sólido piscando quando **`ON`** (estático `#334155` quando `OFF`) e texto monoespaçado **`ON` / `OFF`** (`#64748B` quando `OFF`) à direita.
 
 ---
 

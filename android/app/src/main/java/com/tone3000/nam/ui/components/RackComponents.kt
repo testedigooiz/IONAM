@@ -168,37 +168,22 @@ fun RackModuleCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val cordex = LocalCordexPalette.current
-    val (bgBrush, borderColor, bevelColor) = if (cordex.isDark) {
-        when (style) {
-            RackFaceplateStyle.CARBON -> Triple(
-                Brush.verticalGradient(listOf(Color(0xFF28313B), Color(0xFF222A33))),
-                Color(0xFF4A5768),
-                cordex.chamferHighlight
-            )
-            RackFaceplateStyle.TITANIUM -> Triple(
-                Brush.verticalGradient(listOf(Color(0xFF313C48), Color(0xFF27303A))),
-                Color(0xFF58677A),
-                Color(0xFF7D8FA6)
-            )
-            RackFaceplateStyle.GRAPHITE -> Triple(
-                Brush.verticalGradient(listOf(Color(0xFF28313B), Color(0xFF222A33))),
-                Color(0xFF4A5768),
-                cordex.chamferHighlight
-            )
-        }
-    } else {
-        when (style) {
-            RackFaceplateStyle.TITANIUM -> Triple(
-                Brush.verticalGradient(listOf(cordex.selectedBg, cordex.faceplateEnd)),
-                cordex.faceplateBorder,
-                cordex.chamferHighlight
-            )
-            else -> Triple(
-                Brush.verticalGradient(listOf(cordex.faceplateStart, cordex.faceplateEnd)),
-                cordex.faceplateBorder,
-                cordex.chamferHighlight
-            )
-        }
+    val (bgBrush, borderColor, bevelColor) = when (style) {
+        RackFaceplateStyle.CARBON -> Triple(
+            Brush.verticalGradient(listOf(Color(0xFF28313B), Color(0xFF222A33))),
+            Color(0xFF4A5768),
+            cordex.chamferHighlight
+        )
+        RackFaceplateStyle.TITANIUM -> Triple(
+            Brush.verticalGradient(listOf(Color(0xFF313C48), Color(0xFF27303A))),
+            Color(0xFF58677A),
+            Color(0xFF7D8FA6)
+        )
+        RackFaceplateStyle.GRAPHITE -> Triple(
+            Brush.verticalGradient(listOf(Color(0xFF28313B), Color(0xFF222A33))),
+            Color(0xFF4A5768),
+            cordex.chamferHighlight
+        )
     }
 
     Column(
@@ -260,15 +245,7 @@ fun OledReadoutBox(
     modifier: Modifier = Modifier
 ) {
     val cordex = LocalCordexPalette.current
-    val oledAccent = if (cordex.isDark) {
-        accentColor
-    } else {
-        // High-luminance OLED phosphor colors on dark #12171D glass in Light mode too
-        when {
-            accentColor.blue > accentColor.green && accentColor.blue > accentColor.red -> Color(0xFF38BDF8)
-            else -> Color(0xFF22FF9E)
-        }
-    }
+    val oledAccent = accentColor
     val norm = ((levelDbfs + 72f) / 72f).coerceIn(0f, 1f)
 
     Surface(

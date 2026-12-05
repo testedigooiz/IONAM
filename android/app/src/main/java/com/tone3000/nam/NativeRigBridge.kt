@@ -38,6 +38,8 @@ object NativeRigBridge {
         highDb: Float
     )
 
+    external fun setInputGate(enabled: Boolean, thresholdDb: Float)
+
     external fun setSlotConfig(
         slotIdx: Int,
         moduleType: Int,
@@ -45,6 +47,8 @@ object NativeRigBridge {
         gateEnabled: Boolean,
         gateThreshDb: Float
     )
+
+    external fun setSlotEqEnabled(slotIdx: Int, enabled: Boolean)
 
     external fun setSlotKnob(slotIdx: Int, knobIdx: Int, valueDb: Float)
     external fun setSlotOrder(order: IntArray)
@@ -61,6 +65,66 @@ object NativeRigBridge {
         makeupDb: Float,
         kneeDb: Float,
         mix: Float
+    )
+    external fun setDspWhammyParams(enabled: Boolean, semitones: Float, pedal: Float, dryMix: Float)
+    external fun setDspOctaverParams(
+        enabled: Boolean,
+        sub1: Float,
+        sub2: Float,
+        octUp: Float,
+        dry: Float,
+        tone: Float
+    )
+
+    external fun setSlotDspChorusParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        rateHz: Float,
+        depth: Float,
+        tone: Float,
+        mix: Float
+    )
+    external fun setSlotDspDelayParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        timeMs: Float,
+        feedback: Float,
+        tone: Float,
+        mix: Float
+    )
+    external fun setSlotDspReverbParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        decaySec: Float,
+        tone: Float,
+        mix: Float
+    )
+    external fun setSlotDspCompressorParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        thresholdDb: Float,
+        ratio: Float,
+        attackMs: Float,
+        releaseMs: Float,
+        makeupDb: Float,
+        kneeDb: Float,
+        mix: Float
+    )
+    external fun setSlotDspWhammyParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        semitones: Float,
+        pedal: Float,
+        dryMix: Float
+    )
+    external fun setSlotDspOctaverParams(
+        slotIdx: Int,
+        enabled: Boolean,
+        sub1: Float,
+        sub2: Float,
+        octUp: Float,
+        dry: Float,
+        tone: Float
     )
 
     external fun loadSlotNamFromFile(slotIdx: Int, filePath: String, sampleRate: Double): Boolean

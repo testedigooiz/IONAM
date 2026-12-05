@@ -96,6 +96,15 @@ Java_com_tone3000_nam_NativeRigBridge_setMasterIo(
 }
 
 JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setInputGate(
+    JNIEnv* env, jobject thiz,
+    jboolean enabled, jfloat thresholdDb) {
+    (void)env;
+    (void)thiz;
+    setInputGate(enabled == JNI_TRUE, static_cast<float>(thresholdDb));
+}
+
+JNIEXPORT void JNICALL
 Java_com_tone3000_nam_NativeRigBridge_setSlotConfig(
     JNIEnv* env, jobject thiz,
     jint slotIdx, jint moduleType, jint bypassState,
@@ -108,6 +117,15 @@ Java_com_tone3000_nam_NativeRigBridge_setSlotConfig(
         static_cast<int32_t>(bypassState),
         gateEnabled == JNI_TRUE,
         static_cast<float>(gateThreshDb));
+}
+
+JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setSlotEqEnabled(
+    JNIEnv* env, jobject thiz,
+    jint slotIdx, jboolean enabled) {
+    (void)env;
+    (void)thiz;
+    setSlotEqEnabled(static_cast<int32_t>(slotIdx), enabled == JNI_TRUE);
 }
 
 JNIEXPORT void JNICALL
@@ -186,6 +204,96 @@ Java_com_tone3000_nam_NativeRigBridge_setDspCompressorParams(
         static_cast<float>(attackMs), static_cast<float>(releaseMs),
         static_cast<float>(makeupDb), static_cast<float>(kneeDb),
         static_cast<float>(mix));
+}
+
+JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setDspWhammyParams(
+    JNIEnv* env, jobject thiz, jboolean enabled, jfloat semitones, jfloat pedal, jfloat dryMix) {
+    (void)env;
+    (void)thiz;
+    setDspWhammyParams(enabled == JNI_TRUE, static_cast<float>(semitones),
+                       static_cast<float>(pedal), static_cast<float>(dryMix));
+}
+
+JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setDspOctaverParams(
+    JNIEnv* env, jobject thiz, jboolean enabled, jfloat sub1, jfloat sub2,
+    jfloat octUp, jfloat dry, jfloat tone) {
+    (void)env;
+    (void)thiz;
+    setDspOctaverParams(enabled == JNI_TRUE, static_cast<float>(sub1), static_cast<float>(sub2),
+                        static_cast<float>(octUp), static_cast<float>(dry), static_cast<float>(tone));
+}
+
+JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setSlotDspChorusParams(
+    JNIEnv* env, jobject thiz, jint slotIdx, jboolean enabled, jfloat rateHz,
+    jfloat depth, jfloat tone, jfloat mix) {
+    (void)env;
+    (void)thiz;
+    setSlotDspChorusParams(static_cast<int32_t>(slotIdx), enabled == JNI_TRUE,
+                           static_cast<float>(rateHz), static_cast<float>(depth),
+                           static_cast<float>(tone), static_cast<float>(mix));
+}
+
+JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setSlotDspDelayParams(
+    JNIEnv* env, jobject thiz, jint slotIdx, jboolean enabled, jfloat timeMs,
+    jfloat feedback, jfloat tone, jfloat mix) {
+    (void)env;
+    (void)thiz;
+    setSlotDspDelayParams(static_cast<int32_t>(slotIdx), enabled == JNI_TRUE,
+                          static_cast<float>(timeMs), static_cast<float>(feedback),
+                          static_cast<float>(tone), static_cast<float>(mix));
+}
+
+JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setSlotDspReverbParams(
+    JNIEnv* env, jobject thiz, jint slotIdx, jboolean enabled, jfloat decaySec,
+    jfloat tone, jfloat mix) {
+    (void)env;
+    (void)thiz;
+    setSlotDspReverbParams(static_cast<int32_t>(slotIdx), enabled == JNI_TRUE,
+                           static_cast<float>(decaySec), static_cast<float>(tone),
+                           static_cast<float>(mix));
+}
+
+JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setSlotDspCompressorParams(
+    JNIEnv* env, jobject thiz, jint slotIdx, jboolean enabled, jfloat thresholdDb,
+    jfloat ratio, jfloat attackMs, jfloat releaseMs, jfloat makeupDb,
+    jfloat kneeDb, jfloat mix) {
+    (void)env;
+    (void)thiz;
+    setSlotDspCompressorParams(
+        static_cast<int32_t>(slotIdx), enabled == JNI_TRUE,
+        static_cast<float>(thresholdDb), static_cast<float>(ratio),
+        static_cast<float>(attackMs), static_cast<float>(releaseMs),
+        static_cast<float>(makeupDb), static_cast<float>(kneeDb),
+        static_cast<float>(mix));
+}
+
+JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setSlotDspWhammyParams(
+    JNIEnv* env, jobject thiz, jint slotIdx, jboolean enabled, jfloat semitones,
+    jfloat pedal, jfloat dryMix) {
+    (void)env;
+    (void)thiz;
+    setSlotDspWhammyParams(static_cast<int32_t>(slotIdx), enabled == JNI_TRUE,
+                           static_cast<float>(semitones), static_cast<float>(pedal),
+                           static_cast<float>(dryMix));
+}
+
+JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setSlotDspOctaverParams(
+    JNIEnv* env, jobject thiz, jint slotIdx, jboolean enabled, jfloat sub1,
+    jfloat sub2, jfloat octUp, jfloat dry, jfloat tone) {
+    (void)env;
+    (void)thiz;
+    setSlotDspOctaverParams(static_cast<int32_t>(slotIdx), enabled == JNI_TRUE,
+                            static_cast<float>(sub1), static_cast<float>(sub2),
+                            static_cast<float>(octUp), static_cast<float>(dry),
+                            static_cast<float>(tone));
 }
 
 JNIEXPORT jboolean JNICALL

@@ -1,6 +1,5 @@
 package com.tone3000.nam.ui.screens
 
-import android.content.res.Configuration
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,19 +19,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,30 +44,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.tone3000.nam.data.NamGrouping
 import com.tone3000.nam.model.AppLanguage
-import com.tone3000.nam.model.MAX_CHAIN_SLOTS
+import com.tone3000.nam.model.GearType
 import com.tone3000.nam.model.NamAssetGroup
 import com.tone3000.nam.model.NamAssetItem
-import com.tone3000.nam.model.GearType
 import com.tone3000.nam.model.NamCategory
 import com.tone3000.nam.model.RigUiState
-import com.tone3000.nam.ui.components.RackBlockIcon
-import com.tone3000.nam.ui.components.RackBlockKind
-import com.tone3000.nam.ui.components.RackFaceplateContainer
 import com.tone3000.nam.ui.components.VariantPickerDialog
 import com.tone3000.nam.ui.components.tactileMechanicalPress
 import com.tone3000.nam.ui.i18n.resolveCordexStrings
+import com.tone3000.nam.ui.screens.cenas.CenasCategory
+import com.tone3000.nam.ui.screens.cenas.CategoryVectorIcon
+import com.tone3000.nam.ui.screens.cenas.drawHardwareSurfaceStripes
+import com.tone3000.nam.ui.screens.cenas.resolveAssetHardwareColors
 import com.tone3000.nam.ui.theme.LocalCordexPalette
-import com.tone3000.nam.ui.theme.LocalStudioRackPalette
 import java.util.Locale
 
 private enum class PendingImportKind { DOCUMENT, FOLDER }
@@ -88,9 +85,7 @@ fun AcervoScreen(
     onAssignNamToSlot: (NamAssetItem, Int) -> Unit
 ) {
     val cordex = LocalCordexPalette.current
-    val palette = LocalStudioRackPalette.current
     val strings = resolveCordexStrings(uiState.language)
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val isEn = uiState.language == AppLanguage.EN_US ||
         (uiState.language == AppLanguage.SYSTEM && !Locale.getDefault().language.equals("pt", ignoreCase = true))
 
@@ -99,6 +94,7 @@ fun AcervoScreen(
     var chosenImportCategory by remember { mutableStateOf(NamCategory.CABECOTES) }
     var chosenGearType by remember { mutableStateOf(GearType.UNKNOWN) }
     var exploringGroupId by remember { mutableStateOf<String?>(null) }
+    var isThreeColumn by remember { mutableStateOf(false) }
 
     val openDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -150,94 +146,178 @@ fun AcervoScreen(
         }
     }
 
-    // Filter controls composable reusable in portrait (top) and landscape (left subcolumn)
-    val filterControlsContent: @Composable () -> Unit = {
+    val categoryGroupCounts = remember(allGroups) {
+        val counts = mutableMapOf<NamCategory, Int>()
+        counts[NamCategory.TODOS] = allGroups.size
+        allGroups.forEach { g ->
+            counts[g.category] = (counts[g.category] ?: 0) + 1
+        }
+        counts
+    }
+
+    // Zero-scroll landscape dashboard: compact filter header + 3x2 gallery matrix
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cordex.chassisBg)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
         RackFaceplateContainer(useOliveOrAmpPlate = false) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = strings.neuralLibrary.uppercase(),
-                    color = cordex.textPrimary,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Text(
-                    text = "${allGroups.size} packs • ${uiState.acervoItems.size} .nam",
-                    color = cordex.textSecondary,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
+                Column {
+                    Text(
+                        text = strings.neuralLibrary.uppercase(),
+                        color = cordex.textPrimary,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = "${allGroups.size} packs • ${uiState.acervoItems.size} .nam",
+                        color = cordex.textSecondary,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1
+                    )
+                }
+
+                OutlinedTextField(
+                    value = uiState.searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = cordex.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    leadingIcon = {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = null,
+                            tint = cordex.textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            if (isEn) "Search pack or variant..." else "Buscar pack, modelo...",
+                            color = cordex.textSecondary,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = cordex.selectedBg,
+                        unfocusedContainerColor = cordex.cardBg,
+                        focusedBorderColor = cordex.accent,
+                        unfocusedBorderColor = cordex.cardBorder,
+                        focusedTextColor = cordex.textPrimary,
+                        unfocusedTextColor = cordex.textPrimary,
+                        cursorColor = cordex.accent
+                    ),
                     shape = RoundedCornerShape(7.dp),
-                    color = cordex.cardBg,
-                    border = BorderStroke(1.dp, cordex.cardBorder),
                     modifier = Modifier
                         .weight(1f)
-                        .tactileMechanicalPress { openTreeLauncher.launch(null) }
+                        .height(44.dp)
+                )
+
+                // Lista / 3 Col toggle
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (!isThreeColumn) Color.White else cordex.cardBg,
+                        border = BorderStroke(1.dp, if (!isThreeColumn) Color.White else cordex.cardBorder),
+                        modifier = Modifier.tactileMechanicalPress { isThreeColumn = false }
+                    ) {
+                        Text(
+                            text = if (isEn) "List" else "Lista",
+                            color = if (!isThreeColumn) Color(0xFF0B0E14) else cordex.textPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isThreeColumn) Color.White else cordex.cardBg,
+                        border = BorderStroke(1.dp, if (isThreeColumn) Color.White else cordex.cardBorder),
+                        modifier = Modifier.tactileMechanicalPress { isThreeColumn = true }
+                    ) {
+                        Text(
+                            text = "3 Col",
+                            color = if (isThreeColumn) Color(0xFF0B0E14) else cordex.textPrimary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = cordex.cardBg,
+                    border = BorderStroke(1.dp, cordex.cardBorder),
+                    modifier = Modifier.tactileMechanicalPress { openTreeLauncher.launch(null) }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.FolderOpen,
                             contentDescription = null,
                             tint = cordex.accent,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = strings.folderLabel,
                             color = cordex.textPrimary,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             maxLines = 1,
                             softWrap = false
                         )
                     }
                 }
+
                 Surface(
-                    shape = RoundedCornerShape(7.dp),
+                    shape = RoundedCornerShape(6.dp),
                     color = cordex.cardBg,
                     border = BorderStroke(1.dp, cordex.cardBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .tactileMechanicalPress { openDocLauncher.launch(arrayOf("*/*")) }
+                    modifier = Modifier.tactileMechanicalPress { openDocLauncher.launch(arrayOf("*/*")) }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.FileOpen,
                             contentDescription = null,
                             tint = cordex.textPrimary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = strings.importLabel,
                             color = cordex.textPrimary,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -245,156 +325,116 @@ fun AcervoScreen(
                 }
             }
 
-            // High-Contrast Search Bar
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = onSearchQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(
-                    color = cordex.textPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = null,
-                        tint = cordex.textSecondary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                placeholder = {
-                    Text(
-                        if (isEn) "Search equipment, variant or badge..." else "Buscar equipamento, variante...",
-                        color = cordex.textSecondary,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = cordex.selectedBg,
-                    unfocusedContainerColor = cordex.cardBg,
-                    focusedBorderColor = cordex.accent,
-                    unfocusedBorderColor = cordex.cardBorder,
-                    focusedTextColor = cordex.textPrimary,
-                    unfocusedTextColor = cordex.textPrimary,
-                    cursorColor = cordex.accent
-                ),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Typology Filter Bar: All 6 filters in a SINGLE visible line without horizontal scrolling
+            // All 6 filters in 1 visible line with item counts
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 NamCategory.acervoVisibleEntries.forEach { category ->
                     val selected = category == uiState.selectedCategory
-                    val badgeColor = categoryAccentColor(category, cordex.isDark)
+                    val badgeColor = categoryAccentColor(category)
+                    val count = categoryGroupCounts[category] ?: 0
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = RoundedCornerShape(5.dp),
                         color = if (selected) badgeColor else cordex.cardBg,
                         border = BorderStroke(1.dp, if (selected) badgeColor else cordex.cardBorder),
                         modifier = Modifier
                             .weight(1f)
                             .tactileMechanicalPress { onSelectCategory(category) }
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp)
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
                         ) {
                             Text(
-                                text = category.displayLabel(isEn),
+                                text = "${category.displayLabel(isEn)} ($count)",
                                 color = if (selected) Color(0xFF141A22) else cordex.textPrimary,
-                                fontSize = if (isLandscape) 10.sp else 9.5.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                softWrap = false
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
             }
         }
-    }
 
-    val galleryContent: @Composable (Modifier) -> Unit = { listModifier ->
+        // Scrollable Directory: 1-column List or compact 3-column strips (all items in tab visible)
         if (filteredGroups.isEmpty()) {
-            RackFaceplateContainer(useOliveOrAmpPlate = false, modifier = listModifier) {
-                Text(
-                    text = if (isEn) {
-                        "No equipment in '${uiState.selectedCategory.displayLabel(isEn)}'. Import .nam or .zip packs via SAF."
-                    } else {
-                        "Nenhum equipamento em '${uiState.selectedCategory.displayLabel(isEn)}'. Importe arquivos .nam ou packs .zip via SAF."
-                    },
-                    color = cordex.textSecondary,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(8.dp)
-                )
+            RackFaceplateContainer(
+                useOliveOrAmpPlate = false,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = if (isEn) {
+                            "No equipment in '${uiState.selectedCategory.displayLabel(isEn)}'. Import .nam or .zip packs via SAF."
+                        } else {
+                            "Nenhum equipamento em '${uiState.selectedCategory.displayLabel(isEn)}'. Importe arquivos .nam ou packs .zip via SAF."
+                        },
+                        color = cordex.textSecondary,
+                        fontSize = 11.sp
+                    )
+                }
             }
-        } else {
+        } else if (!isThreeColumn) {
             LazyColumn(
-                modifier = listModifier,
-                contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 items(filteredGroups, key = { it.groupId }) { group ->
                     val preferred = group.variants.firstOrNull { it.isFavorite } ?: group.variants.first()
-                    TypologyGroupCard(
+                    TypologyListRow(
                         group = group,
+                        slotCount = uiState.activeScene.slots.size,
                         isEn = isEn,
                         onExploreVariants = { exploringGroupId = group.groupId },
                         onAssignToSlot = { slotIdx -> onAssignNamToSlot(preferred, slotIdx) },
-                        onDeleteGroup = { onDeleteAcervoGroup(group.variants) }
+                        onDeleteGroup = { onDeleteAcervoGroup(group.variants) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                gridItems(filteredGroups, key = { it.groupId }) { group ->
+                    val preferred = group.variants.firstOrNull { it.isFavorite } ?: group.variants.first()
+                    TypologyGroupCard(
+                        group = group,
+                        slotCount = uiState.activeScene.slots.size,
+                        isEn = isEn,
+                        onExploreVariants = { exploringGroupId = group.groupId },
+                        onAssignToSlot = { slotIdx -> onAssignNamToSlot(preferred, slotIdx) },
+                        onDeleteGroup = { onDeleteAcervoGroup(group.variants) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(88.dp)
                     )
                 }
             }
         }
     }
 
-    if (isLandscape) {
-        // Landscape Mode: Full width top controls with all 6 categories visible in 1 line, balanced gallery below
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cordex.chassisBg)
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            filterControlsContent()
-            galleryContent(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            )
-        }
-    } else {
-        // Portrait Mode: Top filters, LazyColumn with weight(1f) below
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cordex.chassisBg)
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            filterControlsContent()
-            galleryContent(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            )
-        }
-    }
-
-    // Explore all variants in a pack with search, auto-tags, and favorites
     exploringGroupId?.let { gid ->
         val activeGroup = allGroups.firstOrNull { it.groupId == gid }
         if (activeGroup != null) {
             VariantPickerDialog(
                 title = activeGroup.title,
                 variants = activeGroup.variants,
+                slotCount = uiState.activeScene.slots.size,
                 onToggleFavorite = onToggleFavorite,
                 onAssignToSlot = onAssignNamToSlot,
                 onDismiss = { exploringGroupId = null }
@@ -404,10 +444,12 @@ fun AcervoScreen(
         }
     }
 
-    // Category picker dialog on SAF import
+    // Zero-scroll 2-column SAF Import Typology & Skin dialog
     pendingImportUri?.let { uri ->
         AlertDialog(
             onDismissRequest = { pendingImportUri = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth(0.88f),
             containerColor = cordex.cardBg,
             title = {
                 Text(
@@ -417,61 +459,105 @@ fun AcervoScreen(
                         if (isEn) "Model Typology (.nam / .zip)" else "Tipologia do Modelo (.nam / .zip)"
                     },
                     color = cordex.textPrimary,
+                    fontSize = 13.sp,
                     maxLines = 1,
                     softWrap = false
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (isEn) "Select category in library:" else "Selecione a tipologia na galeria:",
-                        color = cordex.textSecondary,
-                        fontSize = 12.sp
-                    )
-                    Text(
-                        text = if (isEn) "Equipment type (defines the card skin):" else "Tipo do equipamento (define a pele do cartão):",
-                        color = cordex.textSecondary,
-                        fontSize = 12.sp
-                    )
-                    GearType.entries.forEach { gear ->
-                        val selected = chosenGearType == gear
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected) Color(0xFF2D6CDF) else cordex.selectedBg,
-                            border = BorderStroke(1.dp, if (selected) Color(0xFF2D6CDF) else cordex.cardBorder),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { chosenGearType = gear }
-                        ) {
-                            Text(
-                                text = gear.label,
-                                color = if (selected) Color.White else cordex.textPrimary,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(12.dp)
-                            )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Coluna 1: Categoria na Galeria
+                    Column(
+                        modifier = Modifier.weight(0.42f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = if (isEn) "Category:" else "Tipologia na galeria:",
+                            color = cordex.textSecondary,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        NamCategory.assignableEntries.chunked(2).forEach { rowCats ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                rowCats.forEach { cat ->
+                                    val selected = chosenImportCategory == cat
+                                    val accent = categoryAccentColor(cat)
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (selected) accent else cordex.selectedBg,
+                                        border = BorderStroke(1.dp, if (selected) accent else cordex.cardBorder),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { chosenImportCategory = cat }
+                                    ) {
+                                        Text(
+                                            text = cat.displayLabel(isEn),
+                                            color = if (selected) Color(0xFF081018) else cordex.textPrimary,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp)
+                                        )
+                                    }
+                                }
+                                if (rowCats.size < 2) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
-                    NamCategory.assignableEntries.forEach { cat ->
-                        val selected = chosenImportCategory == cat
-                        val accent = categoryAccentColor(cat, cordex.isDark)
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected) accent else cordex.selectedBg,
-                            border = BorderStroke(1.dp, if (selected) accent else cordex.cardBorder),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { chosenImportCategory = cat }
-                        ) {
-                            Text(
-                                text = cat.displayLabel(isEn),
-                                color = if (selected) Color(0xFF081018) else cordex.textPrimary,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(12.dp)
-                            )
+
+                    // Coluna 2: GearType Skin (Grade 4 colunas sem scroll)
+                    Column(
+                        modifier = Modifier.weight(0.58f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = if (isEn) "Equipment skin:" else "Pele / Tipo do equipamento:",
+                            color = cordex.textSecondary,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        GearType.pickerEntries.chunked(4).forEach { rowGears ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                rowGears.forEach { gear ->
+                                    val selected = chosenGearType == gear
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color(gear.faceplate),
+                                        border = BorderStroke(
+                                            if (selected) 2.dp else 1.dp,
+                                            if (selected) Color.White else Color(gear.accentBorder)
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { chosenGearType = gear }
+                                    ) {
+                                        Text(
+                                            text = gear.label,
+                                            color = Color(gear.ink),
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                                repeat(4 - rowGears.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
@@ -509,190 +595,300 @@ fun AcervoScreen(
 }
 
 @Composable
-private fun TypologyGroupCard(
+private fun TypologyListRow(
     group: NamAssetGroup,
+    slotCount: Int,
     isEn: Boolean,
     onExploreVariants: () -> Unit,
     onAssignToSlot: (Int) -> Unit,
-    onDeleteGroup: () -> Unit
+    onDeleteGroup: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val cordex = LocalCordexPalette.current
-    val accent = categoryAccentColor(group.category, cordex.isDark)
     val first = group.variants.firstOrNull { it.isFavorite } ?: group.variants.first()
     val favCount = group.variants.count { it.isFavorite }
-    val blockKind = when (group.category) {
-        NamCategory.PEDAIS -> RackBlockKind.PEDAL
-        NamCategory.CABECOTES -> RackBlockKind.HEAD
-        NamCategory.GABINETES -> RackBlockKind.CAB
-        NamCategory.AMPS_COMPLETOS -> RackBlockKind.RIG
-        else -> RackBlockKind.PEDAL
-    }
+    val cenasCat = CenasCategory.fromAsset(first)
+    val hw = resolveAssetHardwareColors(first, cenasCat)
+    val quickSlots = ((0 until slotCount.coerceAtMost(3)).toList() + slotCount).distinct()
 
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = cordex.cardBg,
-        border = BorderStroke(1.5.dp, cordex.cardBorder),
-        modifier = Modifier.fillMaxWidth()
+        shape = RoundedCornerShape(8.dp),
+        color = hw.faceplate,
+        border = BorderStroke(1.5.dp, hw.accentBorder),
+        modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind { drawHardwareSurfaceStripes(hw.gearType) }
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xFF0B0E14)),
+                contentAlignment = Alignment.Center
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RackBlockIcon(
-                            kind = blockKind,
-                            color = accent,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = accent.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, accent)
-                        ) {
-                            Text(
-                                text = group.category.shortBadge,
-                                color = accent,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.6.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                            )
-                        }
+                CategoryVectorIcon(
+                    category = cenasCat,
+                    tint = hw.accentBorder,
+                    cabSpeakerLayout = if (cenasCat == CenasCategory.CAB_IR) first.cabSpeakerLayout else null,
+                    gearType = hw.gearType,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
 
-                        // Model Weight Badge (A2 • FULL, A2 • LITE, A1 • FULL, A1 • LITE, SLIM)
-                        val isOptimized = first.modelWeightBadge.contains("A2") || first.modelWeightBadge.contains("LITE") || first.modelWeightBadge.contains("SLIM")
-                        val badgeCol = if (isOptimized) Color(0xFF10B981) else Color(0xFF38BDF8)
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = badgeCol.copy(alpha = 0.18f),
-                            border = BorderStroke(1.dp, badgeCol)
-                        ) {
-                            Text(
-                                text = first.modelWeightBadge,
-                                color = badgeCol,
-                                fontSize = 9.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                style = TextStyle(fontFeatureSettings = "tnum"),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                            )
-                        }
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = Color(0xFF0B0E14),
+                border = BorderStroke(1.dp, hw.accentBorder)
+            ) {
+                Text(
+                    text = group.category.shortBadge,
+                    color = hw.accentBorder,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                )
+            }
 
-                        if (group.variants.size >= 2) {
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = cordex.selectedBg,
-                                border = BorderStroke(1.dp, cordex.accent),
-                                modifier = Modifier.tactileMechanicalPress { onExploreVariants() }
-                            ) {
-                                Text(
-                                    text = if (favCount > 0) {
-                                        "${group.variants.size} VAR • $favCount ★ ▾"
-                                    } else {
-                                        "${group.variants.size} VAR ▾"
-                                    },
-                                    color = cordex.accent,
-                                    fontSize = 9.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    style = TextStyle(fontFeatureSettings = "tnum"),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = group.title,
+                    color = hw.ink,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (group.variants.size > 1) {
+                        "${first.architecture} • ${first.modelWeightBadge} • ${first.variantLabel}"
+                    } else {
+                        "${first.architecture} • ${first.modelWeightBadge}"
+                    },
+                    color = hw.ink,
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (group.variants.size >= 2) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = Color(0xFF0B0E14),
+                    border = BorderStroke(1.dp, hw.accentBorder),
+                    modifier = Modifier.tactileMechanicalPress { onExploreVariants() }
+                ) {
                     Text(
-                        text = group.title,
-                        color = cordex.textPrimary,
-                        fontSize = 13.sp,
+                        text = if (favCount > 0) "${group.variants.size}v $favCount★" else "${group.variants.size}v",
+                        color = Color.White,
+                        fontSize = 8.5.sp,
+                        fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${first.architecture} • ${first.variantLabel}",
-                        color = cordex.textSecondary,
-                        fontSize = 10.sp,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp)
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xFF0B0E14))
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                quickSlots.forEach { slotIdx ->
+                    val isNew = slotIdx == slotCount
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (isNew) hw.accentBorder else Color(0xFF181E27),
+                        border = BorderStroke(1.dp, if (isNew) hw.accentBorder else Color(0xFF2C3545)),
+                        modifier = Modifier.tactileMechanicalPress { onAssignToSlot(slotIdx) }
+                    ) {
+                        Text(
+                            text = if (isNew) (if (isEn) "+S${slotIdx + 1}" else "+Novo") else "S${slotIdx + 1}",
+                            color = if (isNew) Color(0xFF0B0D10) else Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = Color(0xFF0B0E14),
+                border = BorderStroke(1.dp, Color(0xFF2B3544)),
+                modifier = Modifier.size(24.dp)
+            ) {
                 IconButton(
                     onClick = onDeleteGroup,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Excluir",
-                        tint = cordex.textSecondary,
-                        modifier = Modifier.size(16.dp)
+                        tint = Color(0xFFCBD5E1),
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+        }
+    }
+}
 
-            // Direct assignment buttons to 8 slots (2 rows x 4 buttons)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+@Composable
+private fun TypologyGroupCard(
+    group: NamAssetGroup,
+    slotCount: Int,
+    isEn: Boolean,
+    onExploreVariants: () -> Unit,
+    onAssignToSlot: (Int) -> Unit,
+    onDeleteGroup: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val first = group.variants.firstOrNull { it.isFavorite } ?: group.variants.first()
+    val favCount = group.variants.count { it.isFavorite }
+    val cenasCat = CenasCategory.fromAsset(first)
+    val hw = resolveAssetHardwareColors(first, cenasCat)
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = hw.faceplate,
+        border = BorderStroke(1.5.dp, hw.accentBorder),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .drawBehind { drawHardwareSurfaceStripes(hw.gearType) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0xFF0B0E14)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    for (slotIdx in 0..3) {
-                        Surface(
-                            shape = RoundedCornerShape(5.dp),
-                            color = cordex.selectedBg,
-                            border = BorderStroke(1.dp, cordex.cardBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .tactileMechanicalPress { onAssignToSlot(slotIdx) }
-                        ) {
-                            Text(
-                                text = "Slot ${slotIdx + 1}",
-                                color = cordex.textPrimary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
-                            )
-                        }
+                    CategoryVectorIcon(
+                        category = cenasCat,
+                        tint = hw.accentBorder,
+                        cabSpeakerLayout = if (cenasCat == CenasCategory.CAB_IR) first.cabSpeakerLayout else null,
+                        gearType = hw.gearType,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = group.title,
+                        color = hw.ink,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${group.category.shortBadge} • ${first.architecture} • ${first.modelWeightBadge}",
+                        color = hw.ink,
+                        fontSize = 8.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (group.variants.size >= 2) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = Color(0xFF0B0E14),
+                        border = BorderStroke(1.dp, hw.accentBorder),
+                        modifier = Modifier.tactileMechanicalPress { onExploreVariants() }
+                    ) {
+                        Text(
+                            text = if (favCount > 0) "${group.variants.size}v★" else "${group.variants.size}v",
+                            color = Color.White,
+                            fontSize = 8.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = Color(0xFF0B0E14),
+                    border = BorderStroke(1.dp, Color(0xFF2B3544)),
+                    modifier = Modifier.size(20.dp)
                 ) {
-                    for (slotIdx in 4..7) {
-                        Surface(
-                            shape = RoundedCornerShape(5.dp),
-                            color = cordex.selectedBg,
-                            border = BorderStroke(1.dp, cordex.cardBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .tactileMechanicalPress { onAssignToSlot(slotIdx) }
+                    IconButton(
+                        onClick = onDeleteGroup,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Excluir",
+                            tint = Color(0xFFCBD5E1),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
+
+            // Solid dark hardware bottom action strip
+            val quickSlots = ((0 until slotCount.coerceAtMost(3)).toList() + slotCount).distinct()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0B0E14))
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                quickSlots.forEach { slotIdx ->
+                    val isNew = slotIdx == slotCount
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (isNew) hw.accentBorder else Color(0xFF181E27),
+                        border = BorderStroke(1.dp, if (isNew) hw.accentBorder else Color(0xFF2C3545)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .tactileMechanicalPress { onAssignToSlot(slotIdx) }
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp)
                         ) {
                             Text(
-                                text = "Slot ${slotIdx + 1}",
-                                color = cordex.textPrimary,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                text = if (isNew) (if (isEn) "+S${slotIdx + 1}" else "+Novo") else "S${slotIdx + 1}",
+                                color = if (isNew) Color(0xFF0B0D10) else Color.White,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+                                softWrap = false
                             )
                         }
                     }
@@ -702,13 +898,12 @@ private fun TypologyGroupCard(
     }
 }
 
-private fun categoryAccentColor(category: NamCategory, isDark: Boolean): Color = when (category) {
-    NamCategory.TODOS -> if (isDark) Color(0xFF14F1D9) else Color(0xFF0F766E)
-    NamCategory.PEDAIS -> if (isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
-    NamCategory.CABECOTES -> if (isDark) Color(0xFFF43F5E) else Color(0xFFE11D48)
-    NamCategory.GABINETES -> if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
-    NamCategory.IR -> if (isDark) Color(0xFFA855F7) else Color(0xFF7E22CE)
-    NamCategory.AMPS_COMPLETOS -> if (isDark) Color(0xFF10B981) else Color(0xFF059669)
-    NamCategory.DSP -> if (isDark) Color(0xFF14F1D9) else Color(0xFF0F766E)
-    NamCategory.IMPORTADOS -> if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+private fun categoryAccentColor(category: NamCategory): Color = when (category) {
+    NamCategory.TODOS -> Color(0xFFF8FAFC)
+    NamCategory.PEDAIS -> Color(0xFF4ADE80)
+    NamCategory.CABECOTES -> Color(0xFFF2CA63)
+    NamCategory.GABINETES, NamCategory.IR -> Color(0xFFC48B5C)
+    NamCategory.AMPS_COMPLETOS -> Color(0xFFDCE3EA)
+    NamCategory.DSP -> Color(0xFFA78BFA)
+    NamCategory.IMPORTADOS -> Color(0xFFCBD5E1)
 }

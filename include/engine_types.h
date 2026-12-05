@@ -11,9 +11,9 @@ namespace tone3000 {
 // NODE_ID_COUNT is the size of the node-id namespace (slots + global DSP nodes).
 // A scene may own more node ids than it can schedule at once; ids are never
 // reused for two different purposes.
-constexpr int MAX_SLOTS = 6;
-constexpr int MAX_CHAIN_NODES = 8;
-constexpr int NODE_ID_COUNT = 10;
+constexpr int MAX_SLOTS = 32;
+constexpr int MAX_CHAIN_NODES = 40;
+constexpr int NODE_ID_COUNT = 38;
 
 constexpr int NODE_SLOT_0 = 0;
 constexpr int NODE_SLOT_1 = 1;
@@ -23,15 +23,26 @@ constexpr int NODE_SLOT_4 = 4;
 constexpr int NODE_SLOT_5 = 5;
 
 // DSP node ids live after the slot ids so a slot id can never alias an effect.
-constexpr int NODE_DSP_CHORUS = 6;
-constexpr int NODE_DSP_DELAY = 7;
-constexpr int NODE_DSP_REVERB = 8;
-constexpr int NODE_DSP_COMPRESSOR = 9;
+constexpr int NODE_DSP_CHORUS = 32;
+constexpr int NODE_DSP_DELAY = 33;
+constexpr int NODE_DSP_REVERB = 34;
+constexpr int NODE_DSP_COMPRESSOR = 35;
+constexpr int NODE_DSP_WHAMMY = 36;
+constexpr int NODE_DSP_OCTAVER = 37;
 constexpr int KNOBS_PER_SLOT = 5;
 constexpr float SILENCE_DBFS = -96.0f;
 
 enum class SlotModuleType : int32_t { NONE = 0, NAM_AMP = 1, DSP_EFFECT = 2 };
 enum class SlotBypassState : int32_t { ACTIVE = 0, TRUE_BYPASS = 1 };
+enum class SlotDspKind : int32_t {
+    NONE = -1,
+    CHORUS = 0,
+    DELAY = 1,
+    REVERB = 2,
+    COMPRESSOR = 3,
+    WHAMMY = 4,
+    OCTAVER = 5
+};
 
 enum KnobIndex : int32_t {
     KNOB_PRE_GAIN = 0,
@@ -44,7 +55,9 @@ enum KnobIndex : int32_t {
 struct SlotControlState {
     std::atomic<int32_t> moduleType{static_cast<int32_t>(SlotModuleType::NONE)};
     std::atomic<int32_t> bypassState{static_cast<int32_t>(SlotBypassState::TRUE_BYPASS)};
+    std::atomic<int32_t> dspKind{static_cast<int32_t>(SlotDspKind::NONE)};
     std::atomic<float> knobs[KNOBS_PER_SLOT];
+    std::atomic<bool> eqEnabled{true};
     std::atomic<bool> gateEnabled{false};
     std::atomic<float> gateThresholdDb{-55.0f};
 
@@ -61,6 +74,8 @@ struct GlobalIoState {
     std::atomic<bool> tunerMonitorClean{false};
     std::atomic<float> masterInputGainDb{0.0f};
     std::atomic<float> masterOutputGainDb{0.0f};
+    std::atomic<bool> inputGateEnabled{false};
+    std::atomic<float> inputGateThresholdDb{-55.0f};
     std::atomic<bool> inputEqEnabled{true};
     std::atomic<float> inputLowDb{0.0f};
     std::atomic<float> inputMidDb{0.0f};

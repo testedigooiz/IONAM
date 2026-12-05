@@ -104,7 +104,7 @@ fun AmpKnob(
 
             // Outer recessed arc track
             drawArc(
-                color = palette.railGroove.copy(alpha = if (palette.isDark) 0.85f else 0.35f),
+                color = palette.railGroove.copy(alpha = 0.85f),
                 startAngle = startDeg,
                 sweepAngle = sweepDeg,
                 useCenter = false,

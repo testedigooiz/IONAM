@@ -239,7 +239,8 @@ int main() {
     enginePrepare(kSampleRate, kBlockSize);
     engineSetRunning(true);
     setMasterIo(0.0f, 0.0f, false, 0.0f, 0.0f, 0.0f);
-    setSlotOrder(0, 1, 2, 3);
+    const int32_t defaultOrder8[] = {0, 1, 2, 3};
+    setSlotOrder(defaultOrder8, 4);
     setSlotConfig(0, static_cast<int32_t>(SlotModuleType::NAM_AMP),
                   static_cast<int32_t>(SlotBypassState::ACTIVE), false, -55.0f);
     setSlotKnob(0, KNOB_PRE_GAIN, 0.0f);
@@ -329,7 +330,8 @@ int main() {
         enginePrepare(kSampleRate, kBlockSize);
         engineSetRunning(true);
         setMasterIo(0.0f, 0.0f, false, 0.0f, 0.0f, 0.0f);
-        setSlotOrder(0, 1, 2, 3);
+        const int32_t defaultOrder10[] = {0, 1, 2, 3};
+        setSlotOrder(defaultOrder10, 4);
         setSlotConfig(0, static_cast<int32_t>(SlotModuleType::NAM_AMP),
                       static_cast<int32_t>(SlotBypassState::TRUE_BYPASS), false, -55.0f);
         setSlotKnob(0, KNOB_PRE_GAIN, 0.0f);
@@ -406,7 +408,8 @@ int main() {
         enginePrepare(kSampleRate, kBlockSize);
         engineSetRunning(true);
         setMasterIo(0.0f, 0.0f, false, 0.0f, 0.0f, 0.0f);
-        setSlotOrder(0, 1, 2, 3);
+        const int32_t defaultOrder11[] = {0, 1, 2, 3};
+        setSlotOrder(defaultOrder11, 4);
         setSlotConfig(1, static_cast<int32_t>(SlotModuleType::NAM_AMP),
                       static_cast<int32_t>(SlotBypassState::ACTIVE), false, -55.0f);
         setSlotKnob(1, KNOB_PRE_GAIN, 0.0f);
@@ -551,7 +554,8 @@ int main() {
             engineSetRunning(true);
             setTunerMode(false, false);
             setMasterIo(0.0f, 0.0f, true, 1.5f, 0.0f, 1.5f);
-            setSlotOrder(0, 1, 2, 3);
+            const int32_t defaultOrder13[] = {0, 1, 2, 3};
+            setSlotOrder(defaultOrder13, 4);
 
             require(loadSlotNamModelFromFile(0, kRealPedal, 48000.0), "Load Pedal .nam -> Slot 0");
             require(loadSlotNamModelFromFile(1, kRealAmpA1, 48000.0), "Load Amp A1 .nam -> Slot 1");
@@ -590,7 +594,8 @@ int main() {
             engineProcessBlock(input.data(), output.data(), kBlockSize);
 
             // Reorder chain [2, 0, 3, 1] and hot-swap Slot 1 from Amp A1 -> Amp A2
-            setSlotOrder(2, 0, 3, 1);
+            const int32_t reordered13[] = {2, 0, 3, 1};
+            setSlotOrder(reordered13, 4);
             require(loadSlotNamModelFromFile(1, kRealAmpA2, 48000.0), "Hot-swap Slot 1 A1 -> A2");
             engineProcessBlock(input.data(), output.data(), kBlockSize);
             getEngineTelemetry(&snap);
@@ -744,6 +749,89 @@ int main() {
         engineSetRunning(false);
     }
     std::printf("[PASS] 15. OS #24 Hardening (NaN/Inf/denormal immunity, Feedback<=90%%, live sweep & micro-fade reorder)\n");
+
+    // 16. Per-slot independent DSP instances (2x Whammy, 2x Octaver, 2x Delay)
+    {
+        enginePrepare(kSampleRate, kBlockSize);
+        engineSetRunning(true);
+        setMasterIo(0.0f, 0.0f, false, 0.0f, 0.0f, 0.0f);
+
+        for (int i = 0; i < MAX_SLOTS; ++i) {
+            setSlotConfig(i, static_cast<int32_t>(SlotModuleType::NONE),
+                          static_cast<int32_t>(SlotBypassState::TRUE_BYPASS), false, -55.0f);
+        }
+
+        // Slot 0: Whammy +24 st, Slot 1: Whammy -12 st
+        setSlotConfig(0, static_cast<int32_t>(SlotModuleType::DSP_EFFECT),
+                      static_cast<int32_t>(SlotBypassState::ACTIVE), false, -55.0f);
+        setSlotDspWhammyParams(0, true, 24.0f, 1.0f, 0.0f);
+
+        setSlotConfig(1, static_cast<int32_t>(SlotModuleType::DSP_EFFECT),
+                      static_cast<int32_t>(SlotBypassState::ACTIVE), false, -55.0f);
+        setSlotDspWhammyParams(1, true, -12.0f, 1.0f, 0.5f);
+
+        // Slot 2: Octaver (sub1 high), Slot 3: Octaver (octUp high)
+        setSlotConfig(2, static_cast<int32_t>(SlotModuleType::DSP_EFFECT),
+                      static_cast<int32_t>(SlotBypassState::ACTIVE), false, -55.0f);
+        setSlotDspOctaverParams(2, true, 0.9f, 0.0f, 0.0f, 0.5f, 0.6f);
+
+        setSlotConfig(3, static_cast<int32_t>(SlotModuleType::DSP_EFFECT),
+                      static_cast<int32_t>(SlotBypassState::ACTIVE), false, -55.0f);
+        setSlotDspOctaverParams(3, true, 0.0f, 0.0f, 0.9f, 0.5f, 0.8f);
+
+        // Slot 4: Delay 80ms, Slot 5: Delay 320ms
+        setSlotConfig(4, static_cast<int32_t>(SlotModuleType::DSP_EFFECT),
+                      static_cast<int32_t>(SlotBypassState::ACTIVE), false, -55.0f);
+        setSlotDspDelayParams(4, true, 80.0f, 0.3f, 0.7f, 0.4f);
+
+        setSlotConfig(5, static_cast<int32_t>(SlotModuleType::DSP_EFFECT),
+                      static_cast<int32_t>(SlotBypassState::ACTIVE), false, -55.0f);
+        setSlotDspDelayParams(5, true, 320.0f, 0.45f, 0.4f, 0.35f);
+
+        const int32_t multiDspChain[] = { 0, 1, 2, 3, 4, 5 };
+        setUnifiedChainOrder(multiDspChain, 6);
+
+        std::vector<float> testIn(kBlockSize, 0.0f);
+        std::vector<float> testOutBothActive(kBlockSize, 0.0f);
+        std::vector<float> testOutOneBypassed(kBlockSize, 0.0f);
+        generateSine(testIn, 220.0f, 0.45f);
+
+        for (int b = 0; b < 6; ++b) {
+            engineProcessBlock(testIn.data(), testOutBothActive.data(), kBlockSize);
+            for (int32_t i = 0; i < kBlockSize; ++i) {
+                require(std::isfinite(testOutBothActive[i]),
+                        "Duplicate DSP chain must output finite samples");
+            }
+        }
+
+        // Bypass only Slot 0 (first Whammy) while keeping Slot 1 (second Whammy) active
+        setSlotConfig(0, static_cast<int32_t>(SlotModuleType::DSP_EFFECT),
+                      static_cast<int32_t>(SlotBypassState::TRUE_BYPASS), false, -55.0f);
+        setSlotDspWhammyParams(0, false, 24.0f, 1.0f, 0.0f);
+
+        for (int b = 0; b < 6; ++b) {
+            engineProcessBlock(testIn.data(), testOutOneBypassed.data(), kBlockSize);
+            for (int32_t i = 0; i < kBlockSize; ++i) {
+                require(std::isfinite(testOutOneBypassed[i]),
+                        "Bypassed duplicate DSP slot must output finite samples");
+            }
+        }
+
+        double maxDiff = 0.0;
+        for (int32_t i = 0; i < kBlockSize; ++i) {
+            maxDiff = std::max(maxDiff,
+                               static_cast<double>(std::fabs(testOutBothActive[i] - testOutOneBypassed[i])));
+        }
+        require(maxDiff > 1e-3,
+                "Bypassing Slot 0 Whammy while Slot 1 Whammy stays ACTIVE must produce distinct audio");
+
+        Tone3000TelemetrySnapshot snap{};
+        getEngineTelemetry(&snap);
+        require(snap.masterOutDbfs > -30.0f,
+                "Duplicate DSP chain with Slot 1 still active must report live output dBFS");
+        engineSetRunning(false);
+    }
+    std::printf("[PASS] 16. Per-slot independent DSP instances (2x Whammy, 2x Octaver, 2x Delay)\n");
 
     std::printf("ALL RIG ENGINE, BRIDGE, OBOE HOST & NAM CORE SMOKE TESTS PASSED.\n");
     return 0;

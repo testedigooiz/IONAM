@@ -29,7 +29,10 @@ data class CordexStrings(
     val chainHeaderTip: String,
     val chainHeaderFull: String,
     val importNamIrDsp: String,
-    val backLabel: String
+    val backLabel: String,
+    val presetTargetLabel: String,
+    val highLatencyTitle: String,
+    val highLatencyBody: String
 )
 
 fun resolveCordexStrings(language: AppLanguage): CordexStrings {
@@ -45,7 +48,7 @@ fun resolveCordexStrings(language: AppLanguage): CordexStrings {
             tabLibrary = "LIBRARY",
             tabMonitor = "MONITOR",
             newScene = "+ New Scene",
-            newSceneSub = "8 empty slots • Bypass",
+            newSceneSub = "Free chain • Target ≤ 20ms",
             neuralLibrary = "Neural Library",
             chromaticTuner = "Tuner",
             metronome = "Metronome",
@@ -62,10 +65,13 @@ fun resolveCordexStrings(language: AppLanguage): CordexStrings {
             settingsTitle = "SETTINGS • IONAM",
             closeLabel = "CLOSE",
             chainHeaderTitle = "SCENE CHAIN • FREE ORDER",
-            chainHeaderTip = "Tip: Pedals → Amp / Head → Cab / IR → DSP",
-            chainHeaderFull = "SCENE CHAIN • FREE ORDER (Tip: Pedals → Amp / Head → Cab / IR → DSP)",
+            chainHeaderTip = "Tip: Pedals → Amp / Head → Cab / IR → DSP • Target ≤ 20ms",
+            chainHeaderFull = "SCENE CHAIN • FREE ORDER (Target ≤ 20ms • Alert ≥ 30ms)",
             importNamIrDsp = "+ Import NAM / IR / DSP",
-            backLabel = "← Back"
+            backLabel = "← Back",
+            presetTargetLabel = "TARGET ≤ 20ms",
+            highLatencyTitle = "HIGH LATENCY DETECTED",
+            highLatencyBody = "Perceptible rhythmic lag (≥ 30 ms). Remove heavy modules or enable ECO."
         )
     } else {
         CordexStrings(
@@ -74,7 +80,7 @@ fun resolveCordexStrings(language: AppLanguage): CordexStrings {
             tabLibrary = "ACERVO",
             tabMonitor = "MONITOR",
             newScene = "+ Nova Cena",
-            newSceneSub = "8 slots vazios",
+            newSceneSub = "Cadeia livre • Meta ≤ 20ms",
             neuralLibrary = "Acervo Neural",
             chromaticTuner = "Afinador",
             metronome = "Metrônomo",
@@ -91,10 +97,13 @@ fun resolveCordexStrings(language: AppLanguage): CordexStrings {
             settingsTitle = "CONFIGURAÇÕES • IONAM",
             closeLabel = "FECHAR",
             chainHeaderTitle = "CADEIA DA CENA • ORDEM LIVRE",
-            chainHeaderTip = "Sugestão: Pedais → Amp / Head → Cab / IR → DSP",
-            chainHeaderFull = "CADEIA DA CENA • ORDEM LIVRE (Sugestão: Pedais → Amp / Head → Cab / IR → DSP)",
+            chainHeaderTip = "Sugestão: Pedais → Amp / Head → Cab / IR → DSP • Meta ≤ 20ms",
+            chainHeaderFull = "CADEIA DA CENA • ORDEM LIVRE (Meta ≤ 20ms • Alerta ≥ 30ms)",
             importNamIrDsp = "+ Importar NAM / IR / DSP",
-            backLabel = "← Voltar"
+            backLabel = "← Voltar",
+            presetTargetLabel = "META ≤ 20ms",
+            highLatencyTitle = "LATÊNCIA ALTA DETECTADA",
+            highLatencyBody = "Atraso perceptível na execução (≥ 30 ms). Reduza módulos pesados ou ative ECO."
         )
     }
 }

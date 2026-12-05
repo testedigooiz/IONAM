@@ -40,9 +40,11 @@ void setGlobalSlimmableSize(float size);
 
 void setMasterIo(float inputGainDb, float outputGainDb,
                  bool eqEnabled, float lowDb, float midDb, float highDb);
+void setInputGate(bool enabled, float thresholdDb);
 
 void setSlotConfig(int32_t slotIdx, int32_t moduleType, int32_t bypassState,
                    bool gateEnabled, float gateThreshDb);
+void setSlotEqEnabled(int32_t slotIdx, bool enabled);
 
 void setSlotKnob(int32_t slotIdx, int32_t knobIdx, float valueDb);
 // Array-based routing: keeps the ABI stable when the slot count changes.
@@ -56,6 +58,21 @@ void setDspReverbParams(bool enabled, float decaySec, float tone, float mix);
 void setDspCompressorParams(bool enabled, float thresholdDb, float ratio,
                             float attackMs, float releaseMs, float makeupDb,
                             float kneeDb, float mix);
+void setDspWhammyParams(bool enabled, float semitones, float pedal, float dryMix);
+void setDspOctaverParams(bool enabled, float sub1, float sub2, float octUp,
+                         float dry, float tone);
+void setSlotDspChorusParams(int32_t slotIdx, bool enabled, float rateHz, float depth,
+                            float tone, float mix);
+void setSlotDspDelayParams(int32_t slotIdx, bool enabled, float timeMs, float feedback,
+                           float tone, float mix);
+void setSlotDspReverbParams(int32_t slotIdx, bool enabled, float decaySec, float tone, float mix);
+void setSlotDspCompressorParams(int32_t slotIdx, bool enabled, float thresholdDb, float ratio,
+                                float attackMs, float releaseMs, float makeupDb,
+                                float kneeDb, float mix);
+void setSlotDspWhammyParams(int32_t slotIdx, bool enabled, float semitones, float pedal,
+                            float dryMix);
+void setSlotDspOctaverParams(int32_t slotIdx, bool enabled, float sub1, float sub2,
+                             float octUp, float dry, float tone);
 
 // Control/UI thread only: build INamModel from .nam JSON or file outside processBlock.
 tone3000::INamModel* createNamModelFromJson(const char* jsonText, double sampleRate);
