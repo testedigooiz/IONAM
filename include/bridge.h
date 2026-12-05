@@ -90,6 +90,7 @@ void getEngineTelemetry(Tone3000TelemetrySnapshot* outSnapshot);
 void setPreferredAudioDevices(int32_t inputDeviceId, int32_t outputDeviceId);
 void setAudioRouteTargets(int32_t inputDeviceId, bool inputAvailable,
                           int32_t outputDeviceId, bool outputAvailable);
+void setTestRiffEnabled(bool enabled);
 void audioHostResetXRuns();
 
 #ifdef __cplusplus

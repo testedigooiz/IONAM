@@ -61,6 +61,7 @@ import com.tone3000.nam.model.NamAssetGroup
 import com.tone3000.nam.model.NamAssetItem
 import com.tone3000.nam.model.NamCategory
 import com.tone3000.nam.model.RigUiState
+import com.tone3000.nam.ui.components.RackFaceplateContainer
 import com.tone3000.nam.ui.components.VariantPickerDialog
 import com.tone3000.nam.ui.components.tactileMechanicalPress
 import com.tone3000.nam.ui.i18n.resolveCordexStrings

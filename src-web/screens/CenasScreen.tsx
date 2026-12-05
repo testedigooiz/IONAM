@@ -241,7 +241,6 @@ export const CenasScreen: React.FC<CenasScreenProps> = ({
       <SceneTopBar
         strings={strings}
         activeScene={activeScene}
-        canDeleteScene={savedScenes.length > 1}
         activeModuleCount={activeModuleCount}
         engineRunning={engineRunning}
         telemetry={telemetry}

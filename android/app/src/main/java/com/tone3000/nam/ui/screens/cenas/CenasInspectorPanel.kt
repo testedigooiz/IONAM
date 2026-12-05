@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,7 +49,7 @@ import java.util.Locale
 fun CenasInspectorPanel(
     tokens: CenasPaletteTokens,
     isEn: Boolean = false,
-    inspectTarget: CenasInspectTarget,
+    inspectTarget: CenasInspectTarget?,
     showTemplatesPicker: Boolean,
     selectedSlot: SlotState?,
     selectedOrderIndex: Int,
@@ -60,6 +64,7 @@ fun CenasInspectorPanel(
     dspEffects: DspEffectsState,
     dspCallbacks: DspCallbacks,
     onCloseTemplates: () -> Unit,
+    onCloseInspector: () -> Unit,
     onApplyTemplate: (SceneTemplateId) -> Unit,
     onUpdateMasterIo: ((MasterIoState) -> MasterIoState) -> Unit,
     onOpenAddAtSlot: (Int) -> Unit,
@@ -97,7 +102,8 @@ fun CenasInspectorPanel(
                     onOpenAddAtSlot = { onOpenAddAtSlot(orderedCount) }
                 )
             }
-            inspectTarget is CenasInspectTarget.InputNode -> {
+            inspectTarget is CenasInspectTarget.MixerNode ||
+                inspectTarget is CenasInspectTarget.InputNode -> {
                 InputNodeFaceplate(
                     tokens = tokens,
                     isEn = isEn,
@@ -128,6 +134,7 @@ fun CenasInspectorPanel(
                     currentVarItem = currentVarItem,
                     dspEffects = dspEffects,
                     dspCallbacks = dspCallbacks,
+                    onCloseInspector = onCloseInspector,
                     onMoveLeft = onMoveLeft,
                     onMoveRight = onMoveRight,
                     onSwapModule = onSwapModule,
@@ -311,29 +318,43 @@ private fun InputNodeFaceplate(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "IN",
+                    text = "MIXER I/O",
                     color = Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace
                 )
                 Text(text = "·", color = tokens.textMuted, fontSize = 11.sp)
                 Text(
-                    text = if (isEn) "Input Gain, Metering & Noise Gate" else "Ganho de Entrada, Medição & Noise Gate",
+                    text = if (isEn) {
+                        "Input, EQ, Gate & Master Output"
+                    } else {
+                        "Entrada, EQ, Gate e Saída Master"
+                    },
                     color = tokens.textPrimary,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
 
-            ToggleChip(
-                label = if (masterIo.inputGateEnabled) "GATE ON" else "GATE OFF",
-                active = masterIo.inputGateEnabled,
-                activeColor = Color.White,
-                onClick = {
-                    onUpdateMasterIo { it.copy(inputGateEnabled = !it.inputGateEnabled) }
-                }
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                ToggleChip(
+                    label = if (masterIo.inputEqEnabled) "EQ ON" else "EQ OFF",
+                    active = masterIo.inputEqEnabled,
+                    activeColor = Color.White,
+                    onClick = {
+                        onUpdateMasterIo { it.copy(inputEqEnabled = !it.inputEqEnabled) }
+                    }
+                )
+                ToggleChip(
+                    label = if (masterIo.inputGateEnabled) "GATE ON" else "GATE OFF",
+                    active = masterIo.inputGateEnabled,
+                    activeColor = Color.White,
+                    onClick = {
+                        onUpdateMasterIo { it.copy(inputGateEnabled = !it.inputGateEnabled) }
+                    }
+                )
+            }
         }
 
         // 3-Stage Live Telemetry Strip: Signal In (DI) -> Signal Out (Post-IN) -> Master Out
@@ -410,46 +431,88 @@ private fun InputNodeFaceplate(
             verticalArrangement = Arrangement.Center
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(0.55f),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AmpKnob(
+                @Composable
+                fun mixerKnob(
+                    label: String,
+                    valueText: String,
+                    value: Float,
+                    valueRange: ClosedFloatingPointRange<Float>,
+                    accentColor: Color = Color.White,
+                    enabled: Boolean = true,
+                    onValueChange: (Float) -> Unit
+                ) {
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AmpKnob(
+                            label = label,
+                            valueText = valueText,
+                            value = value,
+                            valueRange = valueRange,
+                            onValueChange = onValueChange,
+                            knobSize = 38.dp,
+                            accentColor = accentColor,
+                            enabled = enabled
+                        )
+                    }
+                }
+
+                mixerKnob(
                     label = "IN GAIN",
                     valueText = formatDb(masterIo.inputGainDb),
                     value = masterIo.inputGainDb,
-                    valueRange = -24f..24f,
-                    onValueChange = { v -> onUpdateMasterIo { it.copy(inputGainDb = v) } },
-                    knobSize = 44.dp,
-                    accentColor = Color.White,
-                    enabled = true
-                )
-                AmpKnob(
+                    valueRange = -24f..24f
+                ) { v -> onUpdateMasterIo { it.copy(inputGainDb = v) } }
+                mixerKnob(
+                    label = "LOW",
+                    valueText = formatDb(masterIo.lowDb),
+                    value = masterIo.lowDb,
+                    valueRange = -12f..12f,
+                    enabled = masterIo.inputEqEnabled
+                ) { v -> onUpdateMasterIo { it.copy(lowDb = v) } }
+                mixerKnob(
+                    label = "MID",
+                    valueText = formatDb(masterIo.midDb),
+                    value = masterIo.midDb,
+                    valueRange = -12f..12f,
+                    enabled = masterIo.inputEqEnabled
+                ) { v -> onUpdateMasterIo { it.copy(midDb = v) } }
+                mixerKnob(
+                    label = "HIGH",
+                    valueText = formatDb(masterIo.highDb),
+                    value = masterIo.highDb,
+                    valueRange = -12f..12f,
+                    enabled = masterIo.inputEqEnabled
+                ) { v -> onUpdateMasterIo { it.copy(highDb = v) } }
+                mixerKnob(
                     label = if (masterIo.inputGateEnabled) "GATE THR" else "GATE OFF",
-                    valueText = if (masterIo.inputGateEnabled) "${masterIo.inputGateThresholdDb.toInt()} dB" else "OFF",
+                    valueText = if (masterIo.inputGateEnabled) {
+                        "${masterIo.inputGateThresholdDb.toInt()} dB"
+                    } else {
+                        "OFF"
+                    },
                     value = masterIo.inputGateThresholdDb,
                     valueRange = -80f..-15f,
-                    defaultValue = -55f,
-                    onValueChange = { v ->
-                        onUpdateMasterIo { it.copy(inputGateEnabled = true, inputGateThresholdDb = v) }
-                    },
-                    knobSize = 44.dp,
                     accentColor = Color(0xFF22FF9E),
                     enabled = masterIo.inputGateEnabled
-                )
+                ) { v ->
+                    onUpdateMasterIo {
+                        it.copy(inputGateEnabled = true, inputGateThresholdDb = v)
+                    }
+                }
+                mixerKnob(
+                    label = "MASTER OUT",
+                    valueText = formatDb(masterIo.outputGainDb),
+                    value = masterIo.outputGainDb,
+                    valueRange = -24f..24f,
+                    accentColor = Color(0xFFF59E0B)
+                ) { v -> onUpdateMasterIo { it.copy(outputGainDb = v) } }
             }
-            Text(
-                text = if (isEn) {
-                    "Input EQ (Low / Mid / High) centralized in Home → Master I/O"
-                } else {
-                    "Equalização de entrada (Grave / Médio / Agudo) centralizada em Início → Master I/O"
-                },
-                color = tokens.textMuted,
-                fontSize = 8.5.sp,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -520,7 +583,7 @@ private fun OutputNodeFaceplate(
 }
 
 @Composable
-private fun SlotModuleFaceplate(
+private fun ColumnScope.SlotModuleFaceplate(
     tokens: CenasPaletteTokens,
     isEn: Boolean,
     selectedSlot: SlotState,
@@ -542,7 +605,8 @@ private fun SlotModuleFaceplate(
     onUpdateSlotGate: (Int, Boolean, Float) -> Unit,
     onHotSwapSlotVariant: (Int, NamAssetItem) -> Unit,
     onToggleFavorite: (String) -> Unit,
-    onOpenVariantPicker: () -> Unit
+    onOpenVariantPicker: () -> Unit,
+    onCloseInspector: () -> Unit
 ) {
     val selectedCat = CenasCategory.fromSlot(selectedSlot, acervoItems)
     val controls = selectedCat.controls
@@ -683,6 +747,22 @@ private fun SlotModuleFaceplate(
                 activeColor = Color.White,
                 onClick = { onToggleSlotBypass(selectedSlot.slotIndex) }
             )
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(Color(0xFF181E27))
+                    .border(1.dp, Color(0xFF2C3545), RoundedCornerShape(4.dp))
+                    .clickable(onClick = onCloseInspector),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = if (isEn) "Close inspector" else "Fechar inspetor",
+                    tint = tokens.textSecondary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 

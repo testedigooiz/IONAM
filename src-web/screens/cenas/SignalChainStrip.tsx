@@ -11,6 +11,7 @@ import {
   resolveSlotHardwareColors,
   SILENCE_DBFS,
   SlotBypassState,
+  SlotModuleType,
   SlotState,
   StageCellCoord,
   TelemetrySnapshot,
@@ -147,8 +148,7 @@ export const SignalChainStrip: React.FC<SignalChainStripProps> = ({
   const inRawPct = engineRunning ? dbToMeterPercent(telemetry.guitarInDbfs) : 0;
   const inPostPct = engineRunning ? dbToMeterPercent(telemetry.inputPostDbfs) : 0;
   const outPct = engineRunning ? dbToMeterPercent(telemetry.masterOutDbfs) : 0;
-  const isInputSelected = inspectTarget?.kind === 'input';
-  const isOutputSelected = inspectTarget?.kind === 'output';
+  const isMixerSelected = inspectTarget?.kind === 'mixer';
 
   // Touch & pointer drag-and-drop state for BOTH module cards and '+ Insert'
   const [draggingItem, setDraggingItem] = useState<DragPayload | null>(null);
@@ -441,7 +441,10 @@ export const SignalChainStrip: React.FC<SignalChainStripProps> = ({
               {
                 kind: 'slot',
                 slotIndex: slot.slotIndex,
-                label: slot.namModelName ?? slot.title,
+                label:
+                  slot.moduleType === SlotModuleType.DSP_EFFECT && slot.dspKind
+                    ? DSP_KIND_LABEL[slot.dspKind]
+                    : displayCatLabel,
                 originCoord: coord,
               },
               e
@@ -482,12 +485,14 @@ export const SignalChainStrip: React.FC<SignalChainStripProps> = ({
                 gearType={hw.gearType}
                 dspKind={slot.dspKind}
               />
-              <span
-                className="text-[10px] leading-[11.5px] font-bold line-clamp-2 text-left break-normal"
-                style={{ color: cardInk }}
-              >
-                {slot.dspKind ? DSP_KIND_LABEL[slot.dspKind] : (slot.namModelName ?? slot.title)}
-              </span>
+              {slot.moduleType === SlotModuleType.DSP_EFFECT && slot.dspKind && (
+                <span
+                  className="text-[10px] leading-[11.5px] font-bold line-clamp-2 text-left break-normal"
+                  style={{ color: cardInk }}
+                >
+                  {DSP_KIND_LABEL[slot.dspKind]}
+                </span>
+              )}
             </div>
           ) : (
             <>
@@ -501,12 +506,14 @@ export const SignalChainStrip: React.FC<SignalChainStripProps> = ({
                   dspKind={slot.dspKind}
                 />
               </div>
-              <div
-                className="w-full text-[11px] font-bold leading-[13.5px] line-clamp-2 break-normal px-0.5"
-                style={{ color: cardInk }}
-              >
-                {slot.dspKind ? DSP_KIND_LABEL[slot.dspKind] : (slot.namModelName ?? slot.title)}
-              </div>
+              {slot.moduleType === SlotModuleType.DSP_EFFECT && slot.dspKind && (
+                <div
+                  className="w-full text-[11px] font-bold leading-[13.5px] line-clamp-2 break-normal px-0.5"
+                  style={{ color: cardInk }}
+                >
+                  {DSP_KIND_LABEL[slot.dspKind]}
+                </div>
+              )}
             </>
           )}
         </button>
@@ -594,19 +601,19 @@ export const SignalChainStrip: React.FC<SignalChainStripProps> = ({
           }}
           onClick={() => {
             if (suppressInputClickRef.current) return;
-            onSelectTarget({ kind: 'input' });
+            onSelectTarget({ kind: 'mixer' });
           }}
           style={terminalStyle}
-          aria-label={strings.isEn ? 'Input node settings' : 'Configurações de Entrada IN'}
+          aria-label={strings.isEn ? 'Mixer IN and Master OUT settings' : 'Configurações Mixer IN e Master OUT'}
           title={
             strings.isEn
-              ? 'Tap for Input Stage · Drag up/down to adjust input level'
-              : 'Toque para Estágio IN · Arraste para ajustar ganho de entrada'
+              ? 'Mixer IN / Master OUT · Drag up/down to adjust input level'
+              : 'Mixer IN / Master OUT · Arraste para ajustar o ganho de entrada'
           }
           className={`shrink-0 rounded-2xl border ${
             metrics.isCompact ? 'p-1.5' : 'p-2.5'
           } flex flex-col justify-between items-center cursor-ns-resize touch-none transition-all ${
-            isInputSelected
+            isMixerSelected
               ? 'bg-white text-[#0E1318] border-white ring-2 ring-white'
               : 'bg-[#10141C] text-white border-[#252E3D] hover:bg-[#19212E] hover:border-white'
           }`}
@@ -614,20 +621,20 @@ export const SignalChainStrip: React.FC<SignalChainStripProps> = ({
           <div className="w-full flex items-center justify-between">
             <span
               className={`font-mono-tech text-[10px] font-bold tracking-wider ${
-                isInputSelected ? 'text-[#0E1318]' : 'text-white'
+                isMixerSelected ? 'text-[#0E1318]' : 'text-white'
               }`}
             >
-              IN
+              MIXER I/O
             </span>
             <VintageJewelLed
-              active={masterIo.inputGateEnabled}
-              activeColor={isInputSelected ? '#059669' : '#22FF9E'}
+              active={engineRunning}
+              activeColor={isMixerSelected ? '#059669' : '#22FF9E'}
               size={7}
             />
           </div>
 
-          {/* Dual real-time ENT (DI raw) vs SAI (post gain/gate/EQ) signal bars */}
-          <div className="flex items-end gap-1" title="ENTRA (DI) / SAI (IN STAGE)">
+          {/* Input raw/post and master output signal bars */}
+          <div className="flex items-end gap-1" title="IN DI / IN POST / MASTER OUT">
             <div className="flex flex-col items-center gap-0.5">
               <div
                 className={`${
@@ -642,7 +649,7 @@ export const SignalChainStrip: React.FC<SignalChainStripProps> = ({
               {!metrics.isCompact && (
                 <span
                   className={`font-mono-tech text-[7px] font-bold leading-none ${
-                    isInputSelected ? 'text-[#334155]' : 'text-slate-400'
+                    isMixerSelected ? 'text-[#334155]' : 'text-slate-400'
                   }`}
                 >
                   E
@@ -663,33 +670,53 @@ export const SignalChainStrip: React.FC<SignalChainStripProps> = ({
               {!metrics.isCompact && (
                 <span
                   className={`font-mono-tech text-[7px] font-bold leading-none ${
-                    isInputSelected ? 'text-[#334155]' : 'text-slate-400'
+                    isMixerSelected ? 'text-[#334155]' : 'text-slate-400'
                   }`}
                 >
                   S
                 </span>
               )}
             </div>
+            <div className="flex flex-col items-center gap-0.5">
+              <div
+                className={`${
+                  metrics.isCompact ? 'w-1.5 h-5' : 'w-2 h-11'
+                } rounded-full bg-[#06080B] border border-[#242D3B] p-0.5 flex flex-col justify-end overflow-hidden`}
+              >
+                <div
+                  className={`w-full rounded-full transition-all duration-75 ${
+                    outPct > 90
+                      ? 'bg-gradient-to-t from-slate-200 to-rose-500'
+                      : 'bg-gradient-to-t from-emerald-400 to-white'
+                  }`}
+                  style={{ height: `${outPct}%` }}
+                />
+              </div>
+              {!metrics.isCompact && (
+                <span
+                  className={`font-mono-tech text-[7px] font-bold leading-none ${
+                    isMixerSelected ? 'text-[#334155]' : 'text-slate-400'
+                  }`}
+                >
+                  O
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="text-center leading-tight">
+          <div className="text-center leading-tight font-mono-tech text-[8px] [@media(max-height:500px)]:text-[6.5px] font-semibold">
             <div
-              className={`font-mono-tech text-[9px] font-semibold tnum ${
-                isInputSelected ? 'text-[#0E1318]' : 'text-slate-200'
+              className={`tnum ${
+                isMixerSelected ? 'text-[#0E1318]' : 'text-slate-200'
               }`}
             >
-              {masterIo.inputGainDb >= 0 ? '+' : ''}
+              IN {masterIo.inputGainDb >= 0 ? '+' : ''}
               {masterIo.inputGainDb.toFixed(0)} dB
             </div>
-            {!metrics.isCompact && (
-              <div
-                className={`font-mono-tech text-[8.5px] ${
-                  isInputSelected ? 'text-[#334155]' : 'text-slate-400'
-                }`}
-              >
-                {masterIo.inputGateEnabled ? 'GATE' : 'DIRECT'}
-              </div>
-            )}
+            <div className={isMixerSelected ? 'text-[#334155]' : 'text-slate-400'}>
+              OUT {masterIo.outputGainDb >= 0 ? '+' : ''}
+              {masterIo.outputGainDb.toFixed(0)} dB
+            </div>
           </div>
         </button>
 
@@ -706,78 +733,14 @@ export const SignalChainStrip: React.FC<SignalChainStripProps> = ({
         {lanes.lane2.map(renderLaneItem)}
       </div>
 
-      {/* LANE 3 (Bottom): Free hidden grid cells + OUT at far right */}
+      {/* LANE 3 (Bottom): Free hidden grid cells */}
       <div
-        className="relative z-10 flex items-center justify-between"
+        className="relative z-10 flex items-center justify-start"
         style={{ ...laneRowStyle, paddingLeft: metrics.laneIndentPx }}
       >
         <div className="flex items-center justify-start min-w-0" style={{ gap: metrics.gapPx }}>
           {lanes.lane3.map(renderLaneItem)}
         </div>
-
-        <button
-          type="button"
-          onClick={() => onSelectTarget({ kind: 'output' })}
-          style={terminalStyle}
-          aria-label={strings.isEn ? 'Output node settings' : 'Configurações de Saída OUT'}
-          className={`shrink-0 rounded-2xl border ${
-            metrics.isCompact ? 'p-1.5' : 'p-2.5'
-          } flex flex-col justify-between items-center cursor-pointer transition-all ${
-            isOutputSelected
-              ? 'bg-white text-[#0E1318] border-white ring-2 ring-white'
-              : 'bg-[#10141C] text-white border-[#252E3D] hover:bg-[#19212E] hover:border-white'
-          }`}
-        >
-          <div className="w-full flex items-center justify-between">
-            <span
-              className={`font-mono-tech text-[10px] font-bold tracking-wider ${
-                isOutputSelected ? 'text-[#0E1318]' : 'text-white'
-              }`}
-            >
-              OUT
-            </span>
-            <VintageJewelLed
-              active={engineRunning}
-              activeColor={isOutputSelected ? '#059669' : '#22FF9E'}
-              size={7}
-            />
-          </div>
-
-          <div
-            className={`${
-              metrics.isCompact ? 'w-2 h-5' : 'w-2.5 h-11'
-            } rounded-full bg-[#06080B] border border-[#242D3B] p-0.5 flex flex-col justify-end overflow-hidden`}
-          >
-            <div
-              className={`w-full rounded-full transition-all duration-75 ${
-                outPct > 90
-                  ? 'bg-gradient-to-t from-slate-200 to-rose-500'
-                  : 'bg-gradient-to-t from-emerald-400 to-white'
-              }`}
-              style={{ height: `${outPct}%` }}
-            />
-          </div>
-
-          <div className="text-center leading-tight">
-            <div
-              className={`font-mono-tech text-[9px] font-semibold tnum ${
-                isOutputSelected ? 'text-[#0E1318]' : 'text-slate-200'
-              }`}
-            >
-              {masterIo.outputGainDb >= 0 ? '+' : ''}
-              {masterIo.outputGainDb.toFixed(0)} dB
-            </div>
-            {!metrics.isCompact && (
-              <div
-                className={`font-mono-tech text-[8.5px] ${
-                  isOutputSelected ? 'text-[#334155]' : 'text-slate-400'
-                }`}
-              >
-                MASTER
-              </div>
-            )}
-          </div>
-        </button>
       </div>
 
       {/* Floating Touch/Mouse Drag Card (Module or '+ Insert') */}

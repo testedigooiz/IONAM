@@ -18,9 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -44,30 +44,28 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.tone3000.nam.model.AppChannelMode
 import com.tone3000.nam.model.AppLanguage
+import com.tone3000.nam.model.AudioInputSourceMode
 import com.tone3000.nam.model.InputRouteMode
-import com.tone3000.nam.model.MasterIoState
 import com.tone3000.nam.model.OutputRouteMode
 import com.tone3000.nam.model.RigUiState
 import com.tone3000.nam.model.TelemetrySnapshot
 import com.tone3000.nam.ui.components.HardwareMeterBar
+import com.tone3000.nam.ui.components.MetronomeIcon
 import com.tone3000.nam.ui.components.OledReadoutBox
 import com.tone3000.nam.ui.components.RackFaceplateStyle
 import com.tone3000.nam.ui.components.RackModuleCard
-import com.tone3000.nam.ui.components.RotaryKnob
-import com.tone3000.nam.ui.components.TechPlateBox
+import com.tone3000.nam.ui.components.TunerIcon
 import com.tone3000.nam.ui.components.tactileMechanicalPress
 import com.tone3000.nam.ui.i18n.resolveCordexStrings
 import com.tone3000.nam.ui.theme.LocalCordexPalette
 import com.tone3000.nam.ui.theme.LocalStudioRackPalette
 import java.util.Locale
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun InicioScreen(
     uiState: RigUiState,
     telemetry: TelemetrySnapshot,
     onToggleEngine: () -> Unit,
-    onSetTunerState: (Boolean, Boolean) -> Unit,
     onCreateNewScene: () -> Unit,
     onOpenAcervo: () -> Unit,
     onOpenCenas: () -> Unit,
@@ -75,9 +73,13 @@ fun InicioScreen(
     onOpenBetaLab: () -> Unit,
     onSetGlobalEcoMode: (Boolean) -> Unit,
     onSetAutoEcoProtection: (Boolean) -> Unit,
+    onSetAudioInputSourceMode: (AudioInputSourceMode) -> Unit,
     onSelectInputRoute: (InputRouteMode) -> Unit,
     onSelectOutputRoute: (OutputRouteMode) -> Unit,
-    onUpdateMasterIo: ((MasterIoState) -> MasterIoState) -> Unit,
+    tunerSheetOpen: Boolean,
+    metronomeSheetOpen: Boolean,
+    onToggleTunerSheet: () -> Unit,
+    onToggleMetronomeSheet: () -> Unit,
     onOpenGlobalSettings: () -> Unit = {}
 ) {
     val cordex = LocalCordexPalette.current
@@ -87,11 +89,8 @@ fun InicioScreen(
         (uiState.language == AppLanguage.SYSTEM && !Locale.getDefault().language.equals("pt", ignoreCase = true))
     var showEcoDialog by remember { mutableStateOf(false) }
 
-    val masterIo = uiState.activeScene.masterIo
-
     // Streamlined Home Layout:
-    // Top Row (62%): Standby Mode (50% left) + Audio I/O Routing (50% right)
-    // Bottom Row (38%): Full-width horizontal Master I/O Tone Stack strip
+    // Keep the lower tuner and metronome controls aligned with the upper modules.
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -101,7 +100,7 @@ fun InicioScreen(
     ) {
         Row(
             modifier = Modifier
-                .weight(0.62f)
+                .weight(0.8f)
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -119,6 +118,14 @@ fun InicioScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                        Text(
+                            text = "DSP • 48 kHz",
+                            color = palette.inkSecondary,
+                            fontSize = 8.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -144,14 +151,6 @@ fun InicioScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
-                            text = "Oboe • 48 kHz",
-                            color = palette.inkSecondary,
-                            fontSize = 9.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            softWrap = false
-                        )
                     }
 
                     Row(
@@ -159,23 +158,21 @@ fun InicioScreen(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(5.dp),
-                            color = if (uiState.ecoModeEnabled) Color.White else cordex.chassisBg,
-                            border = BorderStroke(
-                                1.dp,
-                                if (uiState.ecoModeEnabled) Color.White else cordex.cardBorder
-                            ),
-                            modifier = Modifier.tactileMechanicalPress { showEcoDialog = true }
+                            shape = CircleShape,
+                            color = cordex.chassisBg,
+                            border = BorderStroke(1.dp, cordex.cardBorder),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .tactileMechanicalPress { showEcoDialog = true }
                         ) {
-                            Text(
-                                text = "ECO",
-                                color = if (uiState.ecoModeEnabled) Color(0xFF0E1318) else cordex.textSecondary,
-                                fontSize = 9.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Info,
+                                    contentDescription = if (isEn) "Rack information" else "Informações do rack",
+                                    tint = cordex.textSecondary,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
                         }
 
                         Surface(
@@ -204,6 +201,39 @@ fun InicioScreen(
                                     fontSize = 9.5.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AudioInputSourceMode.entries.forEach { mode ->
+                        val selected = uiState.audioInputSourceMode == mode
+                        Surface(
+                            shape = RoundedCornerShape(5.dp),
+                            color = if (selected) Color.White else palette.chassisBg,
+                            border = BorderStroke(1.dp, if (selected) Color.White else palette.rackBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(28.dp)
+                                .tactileMechanicalPress { onSetAudioInputSourceMode(mode) }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = when (mode) {
+                                        AudioInputSourceMode.TEST_RIFF -> if (isEn) "DI TEST RIFF" else "RIFF DI"
+                                        AudioInputSourceMode.MIC -> "INTERFACE / MIC"
+                                    },
+                                    color = if (selected) Color(0xFF0E1318) else palette.inkSecondary,
+                                    fontSize = 9.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -286,7 +316,9 @@ fun InicioScreen(
                 style = RackFaceplateStyle.TITANIUM,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
+                    .fillMaxHeight(),
+                verticalContentPadding = 3.dp,
+                verticalContentSpacing = 4.dp
             ) {
                 Text(
                     text = if (isEn) "AUDIO I/O • ROUTING" else "ÁUDIO I/O • ROTEAMENTO",
@@ -297,282 +329,103 @@ fun InicioScreen(
                     letterSpacing = 0.6.sp
                 )
 
-                val inTarget = uiState.activeInputRouteTarget
-                val inAccent = when {
-                    inTarget.isHighLatencyBt -> Color(0xFFF59E0B)
-                    !inTarget.isAvailable -> Color(0xFFEF4444)
-                    else -> palette.cabColor
-                }
-                OledReadoutBox(
-                    label = if (isEn) "IN" else "ENT",
-                    deviceName = uiState.activeInputDeviceLabel,
-                    levelDbfs = telemetry.guitarInDbfs,
-                    accentColor = inAccent
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    verticalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    InputRouteMode.entries.forEach { mode ->
-                        val selected = uiState.inputRoute == mode
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (selected) Color.White else palette.chassisBg,
-                            border = BorderStroke(1.dp, if (selected) Color.White else palette.rackBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .tactileMechanicalPress { onSelectInputRoute(mode) }
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(vertical = 3.dp, horizontal = 1.dp)
-                            ) {
-                                Text(
-                                    text = mode.label,
-                                    color = if (selected) Color(0xFF0E1318) else palette.inkSecondary,
-                                    fontSize = 8.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        val inTarget = uiState.activeInputRouteTarget
+                        val inAccent = when {
+                            inTarget.isHighLatencyBt -> Color(0xFFF59E0B)
+                            !inTarget.isAvailable -> Color(0xFFEF4444)
+                            else -> palette.cabColor
                         }
-                    }
-                }
-
-                val outTarget = uiState.activeOutputRouteTarget
-                val outAccent = when {
-                    outTarget.isHighLatencyBt -> Color(0xFFF59E0B)
-                    !outTarget.isAvailable -> Color(0xFFEF4444)
-                    else -> palette.accentLedActive
-                }
-                OledReadoutBox(
-                    label = if (isEn) "OUT" else "SAÍDA",
-                    deviceName = uiState.activeOutputDeviceLabel,
-                    levelDbfs = telemetry.masterOutDbfs,
-                    accentColor = outAccent
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    OutputRouteMode.entries.forEach { mode ->
-                        val selected = uiState.outputRoute == mode
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (selected) Color.White else palette.chassisBg,
-                            border = BorderStroke(1.dp, if (selected) Color.White else palette.rackBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .tactileMechanicalPress { onSelectOutputRoute(mode) }
+                        OledReadoutBox(
+                            label = "IN",
+                            deviceName = uiState.activeInputDeviceLabel,
+                            levelDbfs = telemetry.guitarInDbfs,
+                            accentColor = inAccent,
+                            compact = true,
+                            modifier = Modifier.fillMaxWidth().height(32.dp)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(vertical = 3.dp, horizontal = 1.dp)
-                            ) {
-                                Text(
-                                    text = mode.label,
-                                    color = if (selected) Color(0xFF0E1318) else palette.inkSecondary,
-                                    fontSize = 7.5.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // BOTTOM FULL-WIDTH STRIP (38%): Horizontal Master I/O & Input Tone Stack
-        RackModuleCard(
-            style = RackFaceplateStyle.GRAPHITE,
-            modifier = Modifier
-                .weight(0.38f)
-                .fillMaxWidth()
-        ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = "MASTER I/O",
-                            color = palette.inkSecondary,
-                            fontSize = 9.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "· ${uiState.activeScene.name}",
-                            color = palette.inkPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val gateOn = masterIo.inputGateEnabled
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (gateOn) Color.White else Color(0xFF1A2028),
-                            border = BorderStroke(1.dp, if (gateOn) Color.White else palette.rackBorder),
-                            modifier = Modifier.tactileMechanicalPress {
-                                onUpdateMasterIo { it.copy(inputGateEnabled = !it.inputGateEnabled) }
-                            }
-                        ) {
-                            Text(
-                                text = if (gateOn) "GATE ON" else "GATE OFF",
-                                color = if (gateOn) Color(0xFF0E1318) else palette.inkSecondary,
-                                fontSize = 8.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = if (masterIo.inputEqEnabled) Color.White else Color(0xFF1A2028),
-                            border = BorderStroke(1.dp, if (masterIo.inputEqEnabled) Color.White else palette.rackBorder),
-                            modifier = Modifier.tactileMechanicalPress {
-                                onUpdateMasterIo { it.copy(inputEqEnabled = !it.inputEqEnabled) }
-                            }
-                        ) {
-                            Text(
-                                text = if (masterIo.inputEqEnabled) "EQ ON" else "EQ OFF",
-                                color = if (masterIo.inputEqEnabled) Color(0xFF0E1318) else palette.inkSecondary,
-                                fontSize = 8.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-
-                TechPlateBox(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RotaryKnob(
-                            label = "IN GAIN",
-                            valueDb = masterIo.inputGainDb,
-                            onValueChange = { v -> onUpdateMasterIo { it.copy(inputGainDb = v) } },
-                            minDb = -24f,
-                            maxDb = 24f,
-                            knobSize = 30.dp,
-                            accentColor = palette.masterKnobColor,
-                            modifier = Modifier.weight(1f)
-                        )
-                        RotaryKnob(
-                            label = if (isEn) "LOW" else "GRAVE",
-                            valueDb = masterIo.lowDb,
-                            onValueChange = { v -> onUpdateMasterIo { it.copy(lowDb = v) } },
-                            minDb = -12f,
-                            maxDb = 12f,
-                            knobSize = 30.dp,
-                            accentColor = Color.White,
-                            enabled = masterIo.inputEqEnabled,
-                            modifier = Modifier.weight(1f)
-                        )
-                        RotaryKnob(
-                            label = if (isEn) "MID" else "MÉDIO",
-                            valueDb = masterIo.midDb,
-                            onValueChange = { v -> onUpdateMasterIo { it.copy(midDb = v) } },
-                            minDb = -12f,
-                            maxDb = 12f,
-                            knobSize = 30.dp,
-                            accentColor = Color.White,
-                            enabled = masterIo.inputEqEnabled,
-                            modifier = Modifier.weight(1f)
-                        )
-                        RotaryKnob(
-                            label = if (isEn) "HIGH" else "AGUDO",
-                            valueDb = masterIo.highDb,
-                            onValueChange = { v -> onUpdateMasterIo { it.copy(highDb = v) } },
-                            minDb = -12f,
-                            maxDb = 12f,
-                            knobSize = 30.dp,
-                            accentColor = Color.White,
-                            enabled = masterIo.inputEqEnabled,
-                            modifier = Modifier.weight(1f)
-                        )
-                        RotaryKnob(
-                            label = "OUT GAIN",
-                            valueDb = masterIo.outputGainDb,
-                            onValueChange = { v -> onUpdateMasterIo { it.copy(outputGainDb = v) } },
-                            minDb = -24f,
-                            maxDb = 24f,
-                            knobSize = 30.dp,
-                            accentColor = Color(0xFFE2E8F0),
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (masterIo.inputGateEnabled) {
-                                RotaryKnob(
-                                    label = "GATE THR",
-                                    valueDb = masterIo.inputGateThresholdDb,
-                                    onValueChange = { v -> onUpdateMasterIo { it.copy(inputGateThresholdDb = v) } },
-                                    minDb = -80f,
-                                    maxDb = -20f,
-                                    knobSize = 30.dp,
-                                    accentColor = Color.White
-                                )
-                            } else {
+                            InputRouteMode.entries.forEach { mode ->
+                                val selected = uiState.inputRoute == mode
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFF1A2028),
-                                    border = BorderStroke(1.dp, palette.rackBorder),
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = if (selected) Color.White else palette.chassisBg,
+                                    border = BorderStroke(1.dp, if (selected) Color.White else palette.rackBorder),
                                     modifier = Modifier
-                                        .size(width = 50.dp, height = 44.dp)
-                                        .tactileMechanicalPress {
-                                            onUpdateMasterIo { it.copy(inputGateEnabled = true) }
-                                        }
+                                        .weight(1f)
+                                        .height(17.dp)
+                                        .tactileMechanicalPress { onSelectInputRoute(mode) }
                                 ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxSize(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.fillMaxSize()
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Shield,
-                                            contentDescription = null,
-                                            tint = palette.inkSecondary,
-                                            modifier = Modifier.size(12.dp)
-                                        )
                                         Text(
-                                            text = "GATE",
-                                            color = palette.inkPrimary,
+                                            text = mode.label,
+                                            color = if (selected) Color(0xFF0E1318) else palette.inkSecondary,
                                             fontSize = 8.sp,
                                             fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        val outTarget = uiState.activeOutputRouteTarget
+                        val outAccent = when {
+                            outTarget.isHighLatencyBt -> Color(0xFFF59E0B)
+                            !outTarget.isAvailable -> Color(0xFFEF4444)
+                            else -> palette.accentLedActive
+                        }
+                        OledReadoutBox(
+                            label = "OUT",
+                            deviceName = uiState.activeOutputDeviceLabel,
+                            levelDbfs = telemetry.masterOutDbfs,
+                            accentColor = outAccent,
+                            compact = true,
+                            modifier = Modifier.fillMaxWidth().height(32.dp)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            OutputRouteMode.entries.forEach { mode ->
+                                val selected = uiState.outputRoute == mode
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = if (selected) Color.White else palette.chassisBg,
+                                    border = BorderStroke(1.dp, if (selected) Color.White else palette.rackBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(17.dp)
+                                        .tactileMechanicalPress { onSelectOutputRoute(mode) }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
                                         Text(
-                                            text = "OFF",
-                                            color = palette.inkSecondary,
-                                            fontSize = 7.sp,
-                                            fontFamily = FontFamily.Monospace
+                                            text = mode.label,
+                                            color = if (selected) Color(0xFF0E1318) else palette.inkSecondary,
+                                            fontSize = 7.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -581,6 +434,94 @@ fun InicioScreen(
                     }
                 }
             }
+        }
+
+        // BOTTOM FULL-WIDTH STRIP: Tuner and metronome controls.
+        RackModuleCard(
+            style = RackFaceplateStyle.GRAPHITE,
+            modifier = Modifier
+                .weight(0.2f)
+                .fillMaxWidth(),
+            verticalContentPadding = 5.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .tactileMechanicalPress { onToggleTunerSheet() },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (tunerSheetOpen) Color.White else Color(0xFF1A2028),
+                    border = BorderStroke(
+                        1.dp,
+                        if (tunerSheetOpen) Color.White else palette.rackBorder
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TunerIcon(
+                            color = if (tunerSheetOpen) Color(0xFF0E1318) else palette.inkPrimary,
+                            modifier = Modifier.size(30.dp)
+                        )
+                        Text(
+                            text = strings.chromaticTuner,
+                            color = if (tunerSheetOpen) Color(0xFF0E1318) else palette.inkPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 10.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .tactileMechanicalPress { onToggleMetronomeSheet() },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (metronomeSheetOpen) Color.White else Color(0xFF1A2028),
+                    border = BorderStroke(
+                        1.dp,
+                        if (metronomeSheetOpen) Color.White else palette.rackBorder
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MetronomeIcon(
+                            color = if (metronomeSheetOpen) Color(0xFF0E1318) else palette.inkPrimary,
+                            modifier = Modifier.size(30.dp)
+                        )
+                        Text(
+                            text = if (isEn) "METRONOME" else "METRÔNOMO",
+                            color = if (metronomeSheetOpen) Color(0xFF0E1318) else palette.inkPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 10.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 
     if (showEcoDialog) {

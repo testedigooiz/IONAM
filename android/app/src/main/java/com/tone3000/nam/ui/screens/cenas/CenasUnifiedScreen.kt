@@ -3,18 +3,13 @@ package com.tone3000.nam.ui.screens.cenas
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColor
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +53,7 @@ import com.tone3000.nam.model.RigScene
 import com.tone3000.nam.model.RigUiState
 import com.tone3000.nam.model.SlotModuleType
 import com.tone3000.nam.model.SlotState
+import com.tone3000.nam.model.StageCellCoord
 import com.tone3000.nam.model.TelemetrySnapshot
 import com.tone3000.nam.model.WhammyMode
 import com.tone3000.nam.model.WhammyParams
@@ -78,6 +76,8 @@ fun CenasUnifiedScreen(
     onToggleSlotBypass: (Int) -> Unit,
     onRemoveChainModule: (Int) -> Unit,
     onMoveChainModule: (Int, Int) -> Unit,
+    onMoveSlotToStagePosition: (Int, StageCellCoord, StageLaneCapacities) -> Unit,
+    onMoveAddButtonToStagePosition: (StageCellCoord, StageLaneCapacities) -> Unit,
     onUpdateSlotKnob: (Int, KnobIndex, Float) -> Unit,
     onToggleSlotEq: (Int) -> Unit = {},
     onUpdateSlotGate: (Int, Boolean, Float) -> Unit,
@@ -113,18 +113,14 @@ fun CenasUnifiedScreen(
         ordered.filter { it.moduleType != SlotModuleType.NONE }
     }
 
-    var inspectTarget by remember { mutableStateOf<CenasInspectTarget>(CenasInspectTarget.SlotNode(0)) }
+    var inspectTarget by remember { mutableStateOf<CenasInspectTarget?>(null) }
+    var showInspectorPanel by remember { mutableStateOf(false) }
     var showTemplatesPicker by remember { mutableStateOf(false) }
-    var chainPage by remember { mutableIntStateOf(0) }
     var addTargetSlotIndex by remember { mutableIntStateOf(0) }
-
-    val railPage = remember(orderedSlots, chainPage) {
-        buildRailPageItems(orderedSlots, chainPage, RAIL_SLOTS_PER_PAGE)
-    }
-
-    val effectiveSlotIndex = (inspectTarget as? CenasInspectTarget.SlotNode)?.slotIndex ?: 0
-    val safeSelectedSlot = remember(orderedSlots, effectiveSlotIndex) {
-        orderedSlots.firstOrNull { it.slotIndex == effectiveSlotIndex } ?: orderedSlots.firstOrNull()
+    val selectedSlotIndex = (inspectTarget as? CenasInspectTarget.SlotNode)?.slotIndex
+    val effectiveSlotIndex = selectedSlotIndex ?: -1
+    val safeSelectedSlot = remember(orderedSlots, selectedSlotIndex) {
+        selectedSlotIndex?.let { slotIndex -> orderedSlots.firstOrNull { it.slotIndex == slotIndex } }
     }
     val selectedOrderIndex = remember(orderedSlots, safeSelectedSlot) {
         if (safeSelectedSlot == null) -1 else orderedSlots.indexOfFirst { it.slotIndex == safeSelectedSlot.slotIndex }
@@ -146,13 +142,9 @@ fun CenasUnifiedScreen(
         siblingVariants.firstOrNull { it.filePath == safeSelectedSlot?.namFilePath }
     }
 
-    var showNewSceneDialog by remember { mutableStateOf(false) }
-    var newSceneNameInput by remember { mutableStateOf("") }
-    var showRenameDialog by remember { mutableStateOf(false) }
-    var renameSceneInput by remember { mutableStateOf("") }
-    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showVariantPicker by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
+    val showInspector = showTemplatesPicker || (showInspectorPanel && inspectTarget != null)
 
     val safLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -200,55 +192,77 @@ fun CenasUnifiedScreen(
             .background(Color(0xFF0B0D10))
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            CenasTopHeader(
-                tokens = tokens,
-                activeScene = uiState.activeScene,
-                canDeleteScene = uiState.savedScenes.size > 1,
-                isEn = isEn,
-                activeModuleCount = orderedSlots.size,
-                engineRunning = uiState.engineRunning,
-                ecoModeEnabled = uiState.ecoModeEnabled,
+            CenasFreeStage(
+                orderedSlots = orderedSlots,
+                masterIo = uiState.masterIo,
                 telemetry = telemetry,
-                onToggleEcoMode = onToggleEcoMode,
-                onRequestRenameScene = {
-                    renameSceneInput = uiState.activeScene.name
-                    showRenameDialog = true
+                engineRunning = uiState.engineRunning,
+                inspectTarget = inspectTarget,
+                acervoItems = uiState.acervoItems,
+                addAnchor = uiState.activeScene.addAnchor,
+                onSelectTarget = { target ->
+                    showTemplatesPicker = false
+                    inspectTarget = target
+                    showInspectorPanel = target !is CenasInspectTarget.SlotNode
                 },
-                onRequestDeleteScene = { showDeleteConfirmDialog = true },
-                onToggleTemplates = { showTemplatesPicker = !showTemplatesPicker },
-                onSaveScene = onSaveScene
-            )
-
-            // Full-Width Top Rail + Bottom Faceplate
-            Column(
+                onOpenInspector = { target ->
+                    showTemplatesPicker = false
+                    inspectTarget = target
+                    showInspectorPanel = true
+                },
+                onDismissInspector = {
+                    inspectTarget = null
+                    showInspectorPanel = false
+                    showTemplatesPicker = false
+                },
+                onToggleSlotBypass = onToggleSlotBypass,
+                onOpenAddAtSlot = { slotIdx ->
+                    addTargetSlotIndex = slotIdx
+                    showInspectorPanel = false
+                    showAddSheet = true
+                },
+                onAdjustInputGainDb = { gain -> onUpdateMasterIo { it.copy(inputGainDb = gain) } },
+                onMoveSlotToStagePosition = onMoveSlotToStagePosition,
+                onMoveAddButtonToStagePosition = onMoveAddButtonToStagePosition,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CenasSignalRail(
-                    tokens = tokens,
-                    railPage = railPage,
-                    masterIo = uiState.activeScene.masterIo,
-                    telemetry = telemetry,
-                    engineRunning = uiState.engineRunning,
-                    inspectTarget = inspectTarget,
-                    acervoItems = uiState.acervoItems,
-                    onSelectTarget = { target ->
-                        showTemplatesPicker = false
-                        inspectTarget = target
-                    },
-                    onToggleSlotBypass = onToggleSlotBypass,
-                    onOpenAddAtSlot = { slotIdx ->
-                        addTargetSlotIndex = slotIdx
-                        showAddSheet = true
-                    },
-                    onPrevBank = { chainPage = (railPage.page - 1).coerceAtLeast(0) },
-                    onNextBank = { chainPage = (railPage.page + 1).coerceAtMost(railPage.totalPages - 1) },
-                    onAdjustInputGainDb = { gain -> onUpdateMasterIo { it.copy(inputGainDb = gain) } }
-                )
+            )
 
+            // Bottom Hardware Scribble-Strip Footswitches (A / B / C)
+            CenasSubSceneFootbar(
+                tokens = tokens,
+                activeScene = uiState.activeScene,
+                isEn = isEn,
+                onSwitchSubScene = { sub ->
+                    showTemplatesPicker = false
+                    showInspectorPanel = false
+                    onSwitchSubScene(sub)
+                    inspectTarget = null
+                },
+                onToggleTemplates = {
+                    inspectTarget = null
+                    showInspectorPanel = false
+                    showTemplatesPicker = !showTemplatesPicker
+                }
+            )
+        }
+    }
+
+    if (showInspector) {
+        Dialog(
+            onDismissRequest = {
+                inspectTarget = null
+                showInspectorPanel = false
+                showTemplatesPicker = false
+            },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
                 CenasInspectorPanel(
                     tokens = tokens,
                     isEn = isEn,
@@ -257,7 +271,7 @@ fun CenasUnifiedScreen(
                     selectedSlot = safeSelectedSlot,
                     selectedOrderIndex = selectedOrderIndex,
                     orderedCount = orderedSlots.size,
-                    masterIo = uiState.activeScene.masterIo,
+                    masterIo = uiState.masterIo,
                     telemetry = telemetry,
                     engineRunning = uiState.engineRunning,
                     acervoItems = uiState.acervoItems,
@@ -267,41 +281,51 @@ fun CenasUnifiedScreen(
                     dspEffects = safeSelectedSlot?.dspParams ?: uiState.activeScene.dspEffects,
                     dspCallbacks = dspCallbacks,
                     onCloseTemplates = { showTemplatesPicker = false },
+                    onCloseInspector = {
+                        inspectTarget = null
+                        showInspectorPanel = false
+                        showTemplatesPicker = false
+                    },
                     onApplyTemplate = { templateId ->
                         val tplSlots = resolveTemplateSlots(templateId, uiState.acervoItems)
                         if (tplSlots.isNotEmpty()) {
                             onApplyTemplateSlots(tplSlots, templateId.titlePt)
                             showTemplatesPicker = false
+                            showInspectorPanel = false
                             inspectTarget = CenasInspectTarget.SlotNode(0)
-                            chainPage = 0
                         }
                     },
                     onUpdateMasterIo = onUpdateMasterIo,
                     onOpenAddAtSlot = { slotIdx ->
                         addTargetSlotIndex = slotIdx
+                        showInspectorPanel = false
+                        showTemplatesPicker = false
                         showAddSheet = true
                     },
                     onMoveLeft = {
                         if (selectedOrderIndex > 0) {
                             onMoveChainModule(selectedOrderIndex, selectedOrderIndex - 1)
-                            inspectTarget = CenasInspectTarget.SlotNode(selectedOrderIndex - 1)
+                            inspectTarget = orderedSlots.getOrNull(selectedOrderIndex - 1)
+                                ?.let { CenasInspectTarget.SlotNode(it.slotIndex) }
                         }
                     },
                     onMoveRight = {
                         if (selectedOrderIndex >= 0 && selectedOrderIndex < orderedSlots.lastIndex) {
                             onMoveChainModule(selectedOrderIndex, selectedOrderIndex + 1)
-                            inspectTarget = CenasInspectTarget.SlotNode(selectedOrderIndex + 1)
+                            inspectTarget = orderedSlots.getOrNull(selectedOrderIndex + 1)
+                                ?.let { CenasInspectTarget.SlotNode(it.slotIndex) }
                         }
                     },
                     onSwapModule = { slotIdx ->
                         addTargetSlotIndex = slotIdx
+                        showInspectorPanel = false
                         showAddSheet = true
                     },
                     onRemoveModule = {
                         if (selectedOrderIndex >= 0) {
                             onRemoveChainModule(selectedOrderIndex)
-                            val nextIdx = (selectedOrderIndex - 1).coerceAtLeast(0)
-                            inspectTarget = CenasInspectTarget.SlotNode(nextIdx)
+                            inspectTarget = null
+                            showInspectorPanel = false
                         }
                     },
                     onToggleSlotBypass = onToggleSlotBypass,
@@ -311,22 +335,12 @@ fun CenasUnifiedScreen(
                     onHotSwapSlotVariant = onHotSwapSlotVariant,
                     onToggleFavorite = onToggleFavorite,
                     onOpenVariantPicker = { showVariantPicker = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .fillMaxWidth(0.82f)
+                        .heightIn(max = 250.dp)
+                        .padding(bottom = 12.dp)
                 )
             }
-
-            // Bottom Hardware Scribble-Strip Footswitches (A / B / C)
-            CenasSubSceneFootbar(
-                tokens = tokens,
-                activeScene = uiState.activeScene,
-                acervoItems = uiState.acervoItems,
-                onSwitchSubScene = { sub ->
-                    showTemplatesPicker = false
-                    onSwitchSubScene(sub)
-                    inspectTarget = CenasInspectTarget.SlotNode(0)
-                    chainPage = 0
-                }
-            )
         }
     }
 
@@ -354,35 +368,6 @@ fun CenasUnifiedScreen(
         )
     }
 
-    SceneManagementDialogs(
-        tokens = tokens,
-        activeSceneName = uiState.activeScene.name,
-        showNewSceneDialog = showNewSceneDialog,
-        newSceneNameInput = newSceneNameInput,
-        onNewSceneNameChange = { newSceneNameInput = it },
-        onConfirmNewScene = {
-            onCreateNewSceneNamed(newSceneNameInput)
-            showTemplatesPicker = false
-            chainPage = 0
-            showNewSceneDialog = false
-        },
-        onDismissNewScene = { showNewSceneDialog = false },
-        showRenameDialog = showRenameDialog,
-        renameSceneInput = renameSceneInput,
-        onRenameSceneChange = { renameSceneInput = it },
-        onConfirmRenameScene = {
-            onRenameScene(renameSceneInput)
-            showRenameDialog = false
-        },
-        onDismissRenameScene = { showRenameDialog = false },
-        showDeleteDialog = showDeleteConfirmDialog,
-        onConfirmDeleteScene = {
-            onDeleteCurrentScene()
-            showDeleteConfirmDialog = false
-        },
-        onDismissDeleteScene = { showDeleteConfirmDialog = false }
-    )
-
     if (showVariantPicker && siblingVariants.isNotEmpty() && safeSelectedSlot != null) {
         VariantPickerDialog(
             title = safeSelectedSlot.namGroupTitle ?: safeSelectedSlot.namModelName ?: "Variações",
@@ -402,30 +387,11 @@ fun CenasUnifiedScreen(
 private fun CenasSubSceneFootbar(
     tokens: CenasPaletteTokens,
     activeScene: RigScene,
-    acervoItems: List<NamAssetItem>,
-    onSwitchSubScene: (String) -> Unit
+    isEn: Boolean,
+    onSwitchSubScene: (String) -> Unit,
+    onToggleTemplates: () -> Unit
 ) {
-    val effectiveSubScenes = activeScene.getEffectiveSubScenes()
     val currentSub = activeScene.activeSubScene.ifBlank { "A" }
-    val pulseTransition = rememberInfiniteTransition(label = "subSceneGreenPulse")
-    val pulsingGreenBg by pulseTransition.animateColor(
-        initialValue = Color(0xFF10B981),
-        targetValue = Color(0xFF22FF9E),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "subSceneGreenFill"
-    )
-    val pulsingGreenBorder by pulseTransition.animateColor(
-        initialValue = Color(0xFF6EE7B7),
-        targetValue = Color.White,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "subSceneGreenBorder"
-    )
 
     Row(
         modifier = Modifier
@@ -439,77 +405,56 @@ private fun CenasSubSceneFootbar(
     ) {
         listOf("A", "B", "C").forEach { subId ->
             val isActive = currentSub == subId
-            val summary = summarizeSubScene(
-                effectiveSubScenes[subId] ?: return@forEach,
-                acervoItems
-            )
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(38.dp)
+                    .height(34.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (isActive) pulsingGreenBg else Color(0xFF141820))
+                    .background(if (isActive) Color.White else Color(0xFF141820))
                     .border(
                         width = if (isActive) 1.5.dp else 1.dp,
-                        color = if (isActive) pulsingGreenBorder else Color(0xFF252D3B),
+                        color = if (isActive) Color(0xFF22C55E) else Color(0xFF252D3B),
                         shape = RoundedCornerShape(8.dp)
                     )
                     .clickable { onSwitchSubScene(subId) }
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(if (isActive) Color(0xFF042116) else Color(0xFF0B0D10))
-                            .border(
-                                1.dp,
-                                if (isActive) Color(0xFF22FF9E) else Color(0xFF334155),
-                                CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (isActive) Color(0xFF22FF9E) else Color(0xFF334155))
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "CENA $subId",
-                            color = if (isActive) Color(0xFF032217) else tokens.textPrimary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = summary.summaryText,
-                            color = if (isActive) Color(0xFF052E1E) else tokens.textSecondary,
-                            fontSize = 8.5.sp,
-                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(if (isActive) Color(0xFF22C55E) else Color(0xFF0B0D10))
+                        .border(1.dp, if (isActive) Color(0xFF16A34A) else Color(0xFF334155), CircleShape)
+                )
                 Text(
-                    text = if (isActive) "ATIVA" else "STANDBY",
-                    color = if (isActive) Color(0xFF032217) else tokens.textMuted,
-                    fontSize = 8.5.sp,
+                    text = "CENA $subId",
+                    color = if (isActive) Color(0xFF0E1318) else tokens.textPrimary,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
                 )
             }
+        }
+        Box(
+            modifier = Modifier
+                .height(34.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF141820))
+                .border(1.dp, Color(0xFF252D3B), RoundedCornerShape(8.dp))
+                .clickable(onClick = onToggleTemplates)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (isEn) "TEMPLATES" else "MODELOS",
+                color = tokens.textPrimary,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
         }
     }
 }

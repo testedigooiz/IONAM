@@ -8,9 +8,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,11 +36,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.tone3000.nam.model.MasterIoState
 import com.tone3000.nam.model.NamAssetItem
@@ -47,7 +53,7 @@ import com.tone3000.nam.model.SlotState
 import com.tone3000.nam.model.TelemetrySnapshot
 import java.util.Locale
 
-private fun dbToMeterFraction(dbfs: Float): Float {
+internal fun dbToMeterFraction(dbfs: Float): Float {
     if (dbfs.isNaN() || dbfs <= -90f) return 0f
     return ((dbfs + 60f) / 60f).coerceIn(0f, 1f)
 }
@@ -366,7 +372,7 @@ fun CenasSignalRail(
 }
 
 @Composable
-private fun RailTerminalNode(
+internal fun RailTerminalNode(
     title: String,
     accentColor: Color,
     ledActive: Boolean,
@@ -375,7 +381,10 @@ private fun RailTerminalNode(
     dbValue: Float,
     subLabel: String,
     isSelected: Boolean,
+    terminalWidth: Dp = 68.dp,
     secondaryMeterFraction: Float? = null,
+    outputMeterFraction: Float? = null,
+    outputGainDb: Float? = null,
     onDragDeltaDb: ((Float) -> Unit)? = null,
     onClick: () -> Unit
 ) {
@@ -388,7 +397,7 @@ private fun RailTerminalNode(
 
     Column(
         modifier = Modifier
-            .width(68.dp)
+            .width(terminalWidth)
             .fillMaxHeight()
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
@@ -420,9 +429,12 @@ private fun RailTerminalNode(
             Text(
                 text = title,
                 color = titleColor,
-                fontSize = 9.5.sp,
+                fontSize = if (title.length > 6) 7.5.sp else 9.5.sp,
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
             Box(
                 modifier = Modifier
@@ -435,7 +447,9 @@ private fun RailTerminalNode(
         if (secondaryMeterFraction != null) {
             // Dual vertical meter bars: E (Raw DI In) + S (Post Input Stage)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (outputMeterFraction != null) 2.dp else 5.dp
+                ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -498,6 +512,38 @@ private fun RailTerminalNode(
                         fontFamily = FontFamily.Monospace
                     )
                 }
+                if (outputMeterFraction != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(6.dp)
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0xFF0B0D10))
+                                .border(1.dp, Color(0xFF283140), RoundedCornerShape(3.dp))
+                                .padding(1.dp),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(outputMeterFraction)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(Color(0xFFF59E0B))
+                            )
+                        }
+                        Text(
+                            text = "O",
+                            color = subTextColor,
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
             }
         } else {
             // Single Meter Bar (OUT)
@@ -521,35 +567,64 @@ private fun RailTerminalNode(
             }
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = String.format(Locale.US, "%+.0f dB", dbValue),
-                color = dbTextColor,
-                fontSize = 8.5.sp,
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1
-            )
-            Text(
-                text = subLabel,
-                color = subTextColor,
-                fontSize = 7.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                maxLines = 1
-            )
+        if (outputGainDb != null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = String.format(Locale.US, "IN %+.0f", dbValue),
+                    color = dbTextColor,
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+                Text(
+                    text = String.format(Locale.US, "OUT %+.0f", outputGainDb),
+                    color = subTextColor,
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = String.format(Locale.US, "%+.0f dB", dbValue),
+                    color = dbTextColor,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+                Text(
+                    text = subLabel,
+                    color = subTextColor,
+                    fontSize = 7.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun RailModuleCard(
+internal fun RailModuleCard(
     positionIndex: Int,
     slot: SlotState,
     category: CenasCategory,
     acervoItems: List<NamAssetItem>,
     isSelected: Boolean,
+    isDropTarget: Boolean = false,
+    isDraggable: Boolean = false,
+    isDragging: Boolean = false,
+    dragOffset: Offset = Offset.Zero,
+    onDragStart: () -> Unit = {},
+    onDragDelta: (Offset) -> Unit = {},
+    onDragEnd: () -> Unit = {},
     onSelect: () -> Unit,
+    onOpenInspector: () -> Unit = {},
     onToggleBypass: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -563,13 +638,32 @@ private fun RailModuleCard(
     val cardBg = hw.faceplate
     val cardInk = hw.ink
     val cardBorder = when {
-        isSelected -> Color.White
+        isSelected || isDropTarget -> Color.White
         active -> hw.accentBorder
         else -> Color(0xFF475569)
     }
 
     Column(
         modifier = modifier
+            .then(
+                if (isDraggable) {
+                    Modifier.pointerInput(slot.slotIndex) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { onDragStart() },
+                            onDragEnd = onDragEnd,
+                            onDragCancel = onDragEnd
+                        ) { change, dragAmount ->
+                            change.consume()
+                            onDragDelta(dragAmount)
+                        }
+                    }
+                } else Modifier
+            )
+            .graphicsLayer {
+                translationX = if (isDragging) dragOffset.x else 0f
+                translationY = if (isDragging) dragOffset.y else 0f
+                alpha = if (isDragging) 0.82f else 1f
+            }
             .heightIn(min = 64.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(cardBg)
@@ -583,62 +677,106 @@ private fun RailModuleCard(
                 shape = RoundedCornerShape(16.dp)
             )
     ) {
-        // Selectable body with strictly minimal info + enlarged 30.dp reference icon
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .clickable { onSelect() }
+                .clickable {
+                    if (isSelected) onOpenInspector() else onSelect()
+                }
                 .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            contentAlignment = Alignment.CenterStart
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "⋮⋮ #${positionIndex + 1}",
-                    color = cardInk,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace
-                )
-                Text(
-                    text = catLabel,
-                    color = cardInk,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace
-                )
-            }
+            if (category == CenasCategory.DSP) {
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "#${positionIndex + 1}",
+                            color = cardInk,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "DSP",
+                            color = cardInk,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = slot.dspKind?.name ?: "FX",
+                        color = cardInk,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 2,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 4.dp)
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.8f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "SLOT ${positionIndex + 1}",
+                            color = cardInk,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = catLabel,
+                            color = cardInk,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                    }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-            ) {
-                CategoryVectorIcon(
-                    category = category,
-                    tint = cardInk,
-                    cabSpeakerLayout = cabLayout,
-                    gearType = hw.gearType,
-                    dspKind = slot.dspKind,
-                    modifier = Modifier.size(30.dp)
-                )
-                Text(
-                    text = slot.namModelName ?: slot.title,
-                    color = cardInk,
-                    fontSize = 10.sp,
-                    lineHeight = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1.5f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val iconHeight = minOf(maxHeight * 0.88f, maxWidth / 1.2f, 64.dp)
+                        CategoryVectorIcon(
+                            category = category,
+                            tint = cardInk,
+                            cabSpeakerLayout = cabLayout,
+                            gearType = hw.gearType,
+                            dspKind = slot.dspKind,
+                            modifier = Modifier.size(
+                                width = iconHeight * 1.2f,
+                                height = iconHeight
+                            )
+                        )
+                    }
+                }
             }
         }
 

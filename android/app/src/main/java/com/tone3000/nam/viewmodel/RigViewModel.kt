@@ -17,6 +17,7 @@ import com.tone3000.nam.data.RigStorage
 import com.tone3000.nam.model.AppChannelMode
 import com.tone3000.nam.model.AppLanguage
 import com.tone3000.nam.model.AppTab
+import com.tone3000.nam.model.AudioInputSourceMode
 import com.tone3000.nam.model.ChainNode
 import com.tone3000.nam.model.ChorusParams
 import com.tone3000.nam.model.GearType
@@ -48,12 +49,16 @@ import com.tone3000.nam.model.RouteTarget
 import com.tone3000.nam.model.SlotBypassState
 import com.tone3000.nam.model.SlotModuleType
 import com.tone3000.nam.model.SlotState
+import com.tone3000.nam.model.StageCellCoord
 import com.tone3000.nam.model.SubSceneState
 import com.tone3000.nam.model.TelemetrySnapshot
 import com.tone3000.nam.model.WhammyMode
 import com.tone3000.nam.model.WhammyParams
 import com.tone3000.nam.service.CordexAudioService
 import com.tone3000.nam.ui.screens.cenas.CenasCategory
+import com.tone3000.nam.ui.screens.cenas.StageLaneCapacities
+import com.tone3000.nam.ui.screens.cenas.buildStageLanes
+import com.tone3000.nam.ui.screens.cenas.moveSlotToStagePosition as moveSlotToStagePositionInLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,10 +112,31 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
             ?: InputRouteMode.AUTO
         val savedOutputRoute = OutputRouteMode.entries.firstOrNull { it.name == p.getString("output_route", null) }
             ?: OutputRouteMode.AUTO
+        val savedInputSourceMode = AudioInputSourceMode.entries.firstOrNull {
+            it.name == p.getString("audio_input_source", null)
+        } ?: AudioInputSourceMode.TEST_RIFF
 
         val savedScenes = storage.loadScenes()
         val acervo = storage.loadAcervo()
         val initialScene = savedScenes.firstOrNull() ?: RigScene(name = "Studio Clean")
+        val savedEcoMode = p.getBoolean("eco_mode_enabled", false)
+        val masterIoPreferenceKey = "mixer_input_gain_db"
+        val hasSavedMasterIo = p.contains(masterIoPreferenceKey)
+        val savedMasterIo = if (hasSavedMasterIo) {
+            MasterIoState(
+                inputGainDb = p.getFloat("mixer_input_gain_db", 0.0f),
+                outputGainDb = p.getFloat("mixer_output_gain_db", 0.0f),
+                inputEqEnabled = p.getBoolean("mixer_input_eq_enabled", true),
+                lowDb = p.getFloat("mixer_low_db", 0.0f),
+                midDb = p.getFloat("mixer_mid_db", 0.0f),
+                highDb = p.getFloat("mixer_high_db", 0.0f),
+                inputGateEnabled = p.getBoolean("mixer_input_gate_enabled", false),
+                inputGateThresholdDb = p.getFloat("mixer_input_gate_threshold_db", -55.0f)
+            )
+        } else {
+            initialScene.masterIo.also(::saveMasterIoPreferences)
+        }
+        val resolvedInitialScene = initialScene.copy(masterIo = savedMasterIo)
 
         _uiState.update {
             it.copy(
@@ -123,11 +149,14 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
                 safeStartInStandby = savedSafeStandby,
                 inputRoute = savedInputRoute,
                 outputRoute = savedOutputRoute,
-                chainNodes = initialScene.chainNodes,
+                audioInputSourceMode = savedInputSourceMode,
+                chainNodes = resolvedInitialScene.chainNodes,
                 engineRunning = false, // Mandatory safe STANDBY startup
                 tunerActive = false,
                 tunerMonitorClean = false,
-                activeScene = initialScene,
+                ecoModeEnabled = savedEcoMode,
+                masterIo = savedMasterIo,
+                activeScene = resolvedInitialScene,
                 savedScenes = savedScenes,
                 acervoItems = acervo
             )
@@ -137,7 +166,8 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
             NativeRigBridge.prepare(48000.0f, 1024)
             NativeRigBridge.setTunerMode(false, false)
             NativeRigBridge.setRunning(false) // Never start audio capture on app launch
-            pushSceneToNative(initialScene)
+            NativeRigBridge.setTestRiffEnabled(savedInputSourceMode == AudioInputSourceMode.TEST_RIFF)
+            pushSceneToNative(resolvedInitialScene)
         }
 
         resolveAndApplyAudioDevices()
@@ -183,6 +213,7 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setGlobalEcoMode(enabled: Boolean) {
         val targetSize = if (enabled) 0.5f else 1.0f
+        savePrefBoolean("eco_mode_enabled", enabled)
         val updatedSlots = _uiState.value.activeScene.slots.map { it.copy(slimmableSize = targetSize) }
         _uiState.update {
             it.copy(
@@ -338,8 +369,23 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setInputRoute(mode: InputRouteMode) {
         android.util.Log.i("CordexBtnTest", "CLICK_INPUT_BUTTON: ${mode.name}")
-        _uiState.update { it.copy(inputRoute = mode) }
+        _uiState.update {
+            it.copy(inputRoute = mode, audioInputSourceMode = AudioInputSourceMode.MIC)
+        }
         savePrefString("input_route", mode.name)
+        savePrefString("audio_input_source", AudioInputSourceMode.MIC.name)
+        if (NativeRigBridge.isNativeAvailable()) {
+            NativeRigBridge.setTestRiffEnabled(false)
+        }
+        resolveAndApplyAudioDevices()
+    }
+
+    fun setAudioInputSourceMode(mode: AudioInputSourceMode) {
+        _uiState.update { it.copy(audioInputSourceMode = mode) }
+        savePrefString("audio_input_source", mode.name)
+        if (NativeRigBridge.isNativeAvailable()) {
+            NativeRigBridge.setTestRiffEnabled(mode == AudioInputSourceMode.TEST_RIFF)
+        }
         resolveAndApplyAudioDevices()
     }
 
@@ -355,8 +401,10 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         val inputs = am.getDevices(AudioManager.GET_DEVICES_INPUTS)
         val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
 
-        val inMode = _uiState.value.inputRoute
-        val outMode = _uiState.value.outputRoute
+        val routeState = _uiState.value
+        val inMode = routeState.inputRoute
+        val outMode = routeState.outputRoute
+        val sourceMode = routeState.audioInputSourceMode
 
         fun findInput(types: Set<Int>): AudioDeviceInfo? = inputs.firstOrNull { it.type in types }
         fun findOutput(types: Set<Int>): AudioDeviceInfo? = outputs.firstOrNull { it.type in types }
@@ -384,7 +432,7 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
 
         // Resolucao de Entrada:
         // AUTO: prioriza USB -> P2 -> MIC (16), NUNCA seleciona Bluetooth automaticamente
-        val inTarget: RouteTarget = when (inMode) {
+        val resolvedInputTarget: RouteTarget = when (inMode) {
             InputRouteMode.AUTO -> {
                 val dev = findInput(usbInTypes) ?: findInput(p2InTypes) ?: findInput(micInTypes)
                 if (dev != null) {
@@ -431,6 +479,11 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
                     RouteTarget(deviceId = -1, isAvailable = false, displayName = "BL • Indisponível", isHighLatencyBt = true)
                 }
             }
+        }
+        val inTarget = if (sourceMode == AudioInputSourceMode.TEST_RIFF) {
+            RouteTarget(deviceId = -1, isAvailable = true, displayName = "DI Guitar Test Riff")
+        } else {
+            resolvedInputTarget
         }
 
         // Resolucao de Saida:
@@ -488,7 +541,7 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         // Apenas liga SCO e MODE_IN_COMMUNICATION quando ENTRADA = BL e disponivel.
         // Se apenas SAIDA = BL (ex: MIC + BL ou USB + BL), mantem SCO desligado e MODE_NORMAL
         // para que o Android nao ligue o mic do fone BT nem misture os microfones.
-        if (inMode == InputRouteMode.BL && inTarget.isAvailable) {
+        if (sourceMode == AudioInputSourceMode.MIC && inMode == InputRouteMode.BL && inTarget.isAvailable) {
             am.mode = AudioManager.MODE_IN_COMMUNICATION
             try {
                 am.startBluetoothSco()
@@ -543,7 +596,7 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         if (NativeRigBridge.isNativeAvailable()) {
             NativeRigBridge.setAudioRouteTargets(
                 inTarget.deviceId,
-                inTarget.isAvailable,
+                sourceMode == AudioInputSourceMode.MIC && inTarget.isAvailable,
                 outTarget.deviceId,
                 outTarget.isAvailable
             )
@@ -885,6 +938,19 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         prefs().edit().putString(key, value).apply()
     }
 
+    private fun saveMasterIoPreferences(io: MasterIoState) {
+        prefs().edit()
+            .putFloat("mixer_input_gain_db", io.inputGainDb)
+            .putFloat("mixer_output_gain_db", io.outputGainDb)
+            .putBoolean("mixer_input_eq_enabled", io.inputEqEnabled)
+            .putFloat("mixer_low_db", io.lowDb)
+            .putFloat("mixer_mid_db", io.midDb)
+            .putFloat("mixer_high_db", io.highDb)
+            .putBoolean("mixer_input_gate_enabled", io.inputGateEnabled)
+            .putFloat("mixer_input_gate_threshold_db", io.inputGateThresholdDb)
+            .apply()
+    }
+
     fun toggleEngineRunning() {
         val nextRunning = !_uiState.value.engineRunning
         if (NativeRigBridge.isNativeAvailable()) {
@@ -921,6 +987,7 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
         val newScene = RigScene(
             id = UUID.randomUUID().toString(),
             name = cleanName,
+            masterIo = _uiState.value.masterIo,
             activeSubScene = "A",
             isDirty = false
         )
@@ -952,13 +1019,15 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
             id = cur.activeSubScene,
             routingOrder = cur.routingOrder,
             slots = cur.slots,
-            chainNodes = _uiState.value.chainNodes
+            chainNodes = _uiState.value.chainNodes,
+            addAnchor = cur.addAnchor
         )
         val updatedSubScenes = cur.getEffectiveSubScenes().toMutableMap()
         updatedSubScenes[cur.activeSubScene] = curSubState
 
         val current = cur.copy(
             name = cur.name.trim().ifBlank { "Cena sem nome" },
+            masterIo = _uiState.value.masterIo,
             chainNodes = _uiState.value.chainNodes,
             subScenes = updatedSubScenes,
             isDirty = false
@@ -987,14 +1056,17 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
             id = activeSubId,
             routingOrder = scene.routingOrder,
             slots = scene.slots,
-            chainNodes = scene.chainNodes
+            chainNodes = scene.chainNodes,
+            addAnchor = scene.addAnchor
         )
         val resolved = scene.copy(
+            masterIo = _uiState.value.masterIo,
             activeSubScene = activeSubId,
             subScenes = effectiveSubs,
             routingOrder = activeSub.routingOrder,
             slots = activeSub.slots,
             chainNodes = activeSub.chainNodes,
+            addAnchor = activeSub.addAnchor,
             isDirty = false
         )
         _uiState.update {
@@ -1016,7 +1088,8 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
             id = cur.activeSubScene,
             routingOrder = cur.routingOrder,
             slots = cur.slots,
-            chainNodes = _uiState.value.chainNodes
+            chainNodes = _uiState.value.chainNodes,
+            addAnchor = cur.addAnchor
         )
         val effectiveSubs = cur.getEffectiveSubScenes().toMutableMap()
         effectiveSubs[cur.activeSubScene] = curSubState
@@ -1029,7 +1102,8 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
             subScenes = effectiveSubs,
             routingOrder = targetSub.routingOrder,
             slots = targetSub.slots,
-            chainNodes = targetSub.chainNodes
+            chainNodes = targetSub.chainNodes,
+            addAnchor = targetSub.addAnchor
         )
 
         _uiState.update {
@@ -1046,14 +1120,15 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteCurrentScene() {
         val currentId = _uiState.value.activeScene.id
         val updated = _uiState.value.savedScenes.filterNot { it.id == currentId }
-        storage.saveScenes(updated)
-        val fallback = updated.firstOrNull() ?: RigScene(
+        val fallback = (updated.firstOrNull() ?: RigScene(
             id = UUID.randomUUID().toString(),
-            name = "Studio Clean"
-        )
+            name = "Cena 1"
+        )).copy(masterIo = _uiState.value.masterIo)
+        val scenesToSave = if (updated.isEmpty()) listOf(fallback) else updated
+        storage.saveScenes(scenesToSave)
         _uiState.update {
             it.copy(
-                savedScenes = updated,
+                savedScenes = scenesToSave,
                 activeScene = fallback,
                 chainNodes = fallback.chainNodes,
                 statusMessage = "Cena excluída"
@@ -1063,20 +1138,40 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteSavedScene(sceneId: String) {
+        val currentState = _uiState.value
         val updated = _uiState.value.savedScenes.filterNot { it.id == sceneId }
-        storage.saveScenes(updated)
+        val fallback = (updated.firstOrNull() ?: RigScene(
+            id = UUID.randomUUID().toString(),
+            name = "Cena 1"
+        )).copy(masterIo = currentState.masterIo)
+        val scenesToSave = if (updated.isEmpty()) listOf(fallback) else updated
+        val activeScene = if (currentState.activeScene.id == sceneId || updated.isEmpty()) {
+            fallback.copy(masterIo = currentState.masterIo)
+        } else {
+            currentState.activeScene.copy(masterIo = currentState.masterIo)
+        }
+        storage.saveScenes(scenesToSave)
         _uiState.update {
             it.copy(
-                savedScenes = updated,
+                savedScenes = scenesToSave,
+                activeScene = activeScene,
+                chainNodes = activeScene.chainNodes,
                 statusMessage = "Cena excluída"
             )
+        }
+        if (activeScene.id != currentState.activeScene.id) {
+            pushSceneToNative(activeScene)
         }
     }
 
     fun updateMasterIo(transform: (MasterIoState) -> MasterIoState) {
-        val nextIo = transform(_uiState.value.activeScene.masterIo)
+        val nextIo = transform(_uiState.value.masterIo)
+        saveMasterIoPreferences(nextIo)
         _uiState.update { state ->
-            state.copy(activeScene = state.activeScene.copy(masterIo = nextIo))
+            state.copy(
+                masterIo = nextIo,
+                activeScene = state.activeScene.copy(masterIo = nextIo)
+            )
         }
         if (NativeRigBridge.isNativeAvailable()) {
             NativeRigBridge.setMasterIo(
@@ -1226,6 +1321,49 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(activeScene = updatedScene)
         }
         pushSceneToNative(updatedScene)
+    }
+
+    fun moveSlotToStagePosition(
+        slotIndex: Int,
+        targetCoord: StageCellCoord,
+        capacities: StageLaneCapacities
+    ) {
+        val current = _uiState.value.activeScene
+        val moved = moveSlotToStagePositionInLayout(
+            slots = current.slots,
+            routingOrder = current.routingOrder,
+            fromSlotIndex = slotIndex,
+            targetCoord = targetCoord,
+            capacities = capacities,
+            currentAddAnchor = current.addAnchor
+        )
+        if (moved.slots == current.slots &&
+            moved.routingOrder == current.routingOrder &&
+            moved.addAnchor == current.addAnchor
+        ) return
+
+        val updatedScene = current.copy(
+            slots = moved.slots,
+            routingOrder = moved.routingOrder,
+            addAnchor = moved.addAnchor,
+            isDirty = true
+        )
+        _uiState.update { it.copy(activeScene = updatedScene) }
+        pushSceneToNative(updatedScene)
+    }
+
+    fun moveAddButtonToStagePosition(targetCoord: StageCellCoord, capacities: StageLaneCapacities) {
+        val current = _uiState.value.activeScene
+        val order = current.routingOrder.ifEmpty { current.slots.indices.toList() }
+        val orderedOccupied = order.mapNotNull(current.slots::getOrNull).filter { it.isOccupied }
+        val layout = buildStageLanes(orderedOccupied, capacities, current.addAnchor)
+        val validCoords = layout.lanes.flatten().map { it.coord }
+        if (targetCoord !in validCoords || targetCoord in layout.resolvedPositions.values) return
+        if (current.addAnchor == targetCoord || layout.addCoord == targetCoord) return
+
+        _uiState.update {
+            it.copy(activeScene = it.activeScene.copy(addAnchor = targetCoord, isDirty = true))
+        }
     }
 
     fun swapRoutingPositions(posA: Int, posB: Int) {
@@ -1655,7 +1793,7 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun pushSceneToNative(scene: RigScene) {
         if (!NativeRigBridge.isNativeAvailable()) return
-        val io = scene.masterIo
+        val io = _uiState.value.masterIo
         NativeRigBridge.setMasterIo(
             io.inputGainDb, io.outputGainDb,
             io.inputEqEnabled, io.lowDb, io.midDb, io.highDb

@@ -13,24 +13,22 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,17 +43,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
-import com.tone3000.nam.ui.theme.LocalCordexPalette
-import com.tone3000.nam.ui.theme.LocalStudioRackPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -78,13 +73,12 @@ private val NOTE_NAMES_FLAT = arrayOf("C", "Db", "D", "Eb", "E", "F", "Gb", "G",
 
 @Composable
 fun TunerSheet(
+    isEn: Boolean,
     tunerActive: Boolean,
     monitorCleanSignal: Boolean,
     onSetTunerState: (active: Boolean, monitorCleanSignal: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val cordex = LocalCordexPalette.current
-    val palette = LocalStudioRackPalette.current
     val context = LocalContext.current
 
     var referenceA4 by remember { mutableFloatStateOf(440.0f) }
@@ -96,7 +90,11 @@ fun TunerSheet(
             PackageManager.PERMISSION_GRANTED
     }
 
-    // Only captures audio when tunerActive == true (explicit user activation); zero fake signal on silence.
+    LaunchedEffect(Unit) {
+        if (!tunerActive) onSetTunerState(true, monitorCleanSignal)
+    }
+
+    // Capture starts when the tuner opens and remains limited to the active tuner session.
     LaunchedEffect(tunerActive, hasMicPermission, referenceA4, transposeSemitones) {
         if (!tunerActive || !hasMicPermission) {
             reading = TunerReading()
@@ -324,18 +322,41 @@ fun TunerSheet(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        RackFaceplateContainer(
-            useOliveOrAmpPlate = false,
-            modifier = Modifier.fillMaxWidth()
+    val inTune = tunerActive && reading.hasSignal && abs(reading.cents) <= 5.0f
+    val animatedCents by animateFloatAsState(
+        targetValue = if (tunerActive && reading.hasSignal) reading.cents else 0.0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "tunerNeedle"
+    )
+    val noteColor = when {
+        !tunerActive || !reading.hasSignal -> Color(0xFF64748B)
+        inTune -> Color(0xFF22FF9E)
+        else -> Color(0xFFF8FAFC)
+    }
+    val octave = reading.noteName.takeLastWhile { it.isDigit() }
+    val note = reading.noteName.dropLast(octave.length).ifBlank { "--" }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.82f)
+                .widthIn(max = 672.dp),
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xFF1A2028),
+            border = BorderStroke(1.dp, Color(0xFF5A6B7E))
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF12171D))
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -343,227 +364,241 @@ fun TunerSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        TunerIcon(color = palette.pedalColor, modifier = Modifier.size(22.dp))
-                        Column {
-                            Text(
-                                text = "AFINADOR CROMÁTICO (DI)",
-                                color = cordex.textPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (tunerActive) {
-                                    "NAM/EQ/GATE DESLIGADOS • SINAL LIMPO"
-                                } else {
-                                    "STANDBY • TOQUE PARA CAPTAR"
-                                },
-                                color = if (tunerActive) palette.accentLedActive else cordex.textSecondary,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
+                        TunerIcon(
+                            color = if (tunerActive) Color(0xFF34D399) else Color(0xFF94A3B8),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (isEn) "CHROMATIC DI TUNER • YIN" else "AFINADOR CROMÁTICO DI • YIN",
+                            color = Color(0xFFE2E8F0),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Fechar", tint = cordex.textPrimary)
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = if (isEn) "Close tuner" else "Fechar afinador",
+                            tint = Color(0xFFCBD5E1),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
 
-                // Explicit Activate / Pause Tuner Capture Button
-                Button(
-                    onClick = { onSetTunerState(!tunerActive, monitorCleanSignal) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (tunerActive) palette.accentLedBypass else palette.accentLedActive
-                    ),
-                    shape = RoundedCornerShape(10.dp),
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .padding(12.dp)
+                        .height(150.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = if (tunerActive) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = Color(0xFF0A1216)
-                    )
-                    Spacer(modifier = Modifier.padding(horizontal = 3.dp))
-                    Text(
-                        text = if (tunerActive) "PAUSAR AFINADOR" else "ATIVAR AFINADOR",
-                        color = Color(0xFF0A1216),
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp
-                    )
-                }
-
-                // Clean DI Monitor vs Silent Tuning Switch
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = if (monitorCleanSignal) "Monitor Limpo (DI)" else "Afinação Silenciosa",
-                            color = palette.inkPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = if (monitorCleanSignal) "Saída passa sinal direto sem NAM" else "Saída mutada (0.0f / -96 dBFS)",
-                            color = palette.inkSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Switch(
-                        checked = monitorCleanSignal,
-                        onCheckedChange = { clean -> onSetTunerState(tunerActive, clean) }
-                    )
-                }
-
-                // Detected Note + Direction Indicator + Hz + Cents (smooth 60 fps needle)
-                val inTune = tunerActive && reading.hasSignal && abs(reading.cents) <= 2.0f
-                val animatedCents by animateFloatAsState(
-                    targetValue = if (tunerActive && reading.hasSignal) reading.cents else 0.0f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    ),
-                    label = "tunerNeedle"
-                )
-                val noteColor = when {
-                    !tunerActive || !reading.hasSignal -> palette.inkSecondary
-                    inTune -> palette.accentLedActive
-                    else -> palette.accentLedBypass
-                }
-                val tuningCue = when {
-                    !tunerActive -> "STANDBY"
-                    !reading.hasSignal -> "TOQUE UMA CORDA"
-                    inTune -> "● AFINADO"
-                    reading.cents < -2.0f -> "▲ APERTAR (BAIXO)"
-                    else -> "▼ AFROUXAR (ALTO)"
-                }
-
-                // Recessed OLED Tuner Display (#12171D + #475569 border)
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = cordex.oledBg,
-                    border = BorderStroke(1.dp, cordex.oledInsetBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        modifier = Modifier
+                            .weight(1.05f)
+                            .fillMaxHeight(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFF10151B),
+                        border = BorderStroke(1.dp, Color(0xFF334155))
                     ) {
-                        Text(
-                            text = if (tunerActive) reading.noteName else "--",
-                            color = if (!tunerActive || !reading.hasSignal) Color(0xFF94A3B8) else noteColor,
-                            fontSize = 48.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = FontFamily.Monospace
-                        )
-                        Text(
-                            text = tuningCue,
-                            color = if (!tunerActive || !reading.hasSignal) Color(0xFF94A3B8) else noteColor,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp
-                        )
-                        Text(
-                            text = if (tunerActive && reading.hasSignal) {
-                                String.format(Locale.US, "%.2f Hz  •  %+.1f cents", reading.frequencyHz, reading.cents)
-                            } else if (!tunerActive) {
-                                "Captura pausada (STANDBY)"
-                            } else {
-                                "Sem sinal de entrada (0.0 Hz)"
-                            },
-                            color = Color(0xFFD8E1EB),
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            style = TextStyle(fontFeatureSettings = "tnum")
-                        )
-                        Canvas(
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = note,
+                                    color = noteColor,
+                                    fontSize = 42.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                if (octave.isNotEmpty()) {
+                                    Text(
+                                        text = octave,
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (reading.hasSignal) {
+                                    String.format(
+                                        Locale.US,
+                                        "%.1f Hz  •  %+.1f cents",
+                                        reading.frequencyHz,
+                                        reading.cents
+                                    )
+                                } else if (!hasMicPermission) {
+                                    if (isEn) "Microphone permission required" else "Permissão de microfone necessária"
+                                } else {
+                                    if (isEn) "Play a single string..." else "Toque uma corda..."
+                                },
+                                color = Color(0xFF94A3B8),
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                maxLines = 1
+                            )
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(20.dp)
+                                    .background(Color(0xFF1B222C), RoundedCornerShape(100.dp))
+                            ) {
+                                val midX = size.width / 2f
+                                val midY = size.height / 2f
+                                drawLine(
+                                    color = Color(0xFF475569),
+                                    start = Offset(0f, midY),
+                                    end = Offset(size.width, midY),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+                                drawLine(
+                                    color = Color(0xFF22FF9E),
+                                    start = Offset(midX, 0f),
+                                    end = Offset(midX, size.height),
+                                    strokeWidth = 2.dp.toPx()
+                                )
+                                val needleX = midX + (animatedCents / 50f).coerceIn(-1f, 1f) *
+                                    (size.width * 0.44f)
+                                drawCircle(
+                                    color = noteColor,
+                                    radius = 5.dp.toPx(),
+                                    center = Offset(needleX, midY)
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("-50c", color = Color(0xFF64748B), fontSize = 8.sp)
+                                Text(
+                                    if (isEn) "IN TUNE" else "AFINADO",
+                                    color = if (inTune) Color(0xFF22FF9E) else Color(0xFF64748B),
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text("+50c", color = Color(0xFF64748B), fontSize = 8.sp)
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(34.dp)
-                                .background(Color(0xFF1A222C), RoundedCornerShape(6.dp))
-                        ) {
-                            val midX = size.width / 2f
-                            val midY = size.height / 2f
-                            for (step in -5..5) {
-                                val x = midX + (step / 5f) * (size.width * 0.44f)
-                                val tickH = if (step == 0) size.height * 0.72f else size.height * 0.35f
-                                drawLine(
-                                    color = if (step == 0) Color(0xFF22FF9E) else Color(0xFF5A6B7E),
-                                    start = Offset(x, midY - tickH / 2f),
-                                    end = Offset(x, midY + tickH / 2f),
-                                    strokeWidth = if (step == 0) 3.dp.toPx() else 1.5.dp.toPx(),
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                            if (tunerActive && reading.hasSignal) {
-                                val needleX = midX + (animatedCents / 50f) * (size.width * 0.44f)
-                                drawLine(
-                                    color = noteColor,
-                                    start = Offset(needleX, 4.dp.toPx()),
-                                    end = Offset(needleX, size.height - 4.dp.toPx()),
-                                    strokeWidth = 4.dp.toPx(),
-                                    cap = StrokeCap.Round
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Semitone / Flat Transposition Selector
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val options = listOf(0 to "Std", -1 to "Eb", -2 to "D", -3 to "Db", -4 to "C")
-                    options.forEach { (semi, label) ->
-                        val selected = transposeSemitones == semi
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = if (selected) palette.knobTrackFill else palette.rackPanel,
-                            border = BorderStroke(1.dp, if (selected) palette.knobTrackFill else palette.rackBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable { transposeSemitones = semi }
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) Color(0xFF081018) else palette.inkPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                                .height(30.dp)
+                                .clickable {
+                                    onSetTunerState(tunerActive, !monitorCleanSignal)
+                                },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (monitorCleanSignal) Color.White else Color(0xFF252D36),
+                            border = BorderStroke(
+                                1.dp,
+                                if (monitorCleanSignal) Color.White else Color(0xFF475569)
                             )
-                        }
-                    }
-                }
-
-                // A4 Reference Calibration
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Referência A4", color = palette.inkSecondary, fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(432f, 440f, 442f).forEach { ref ->
-                            val selected = abs(referenceA4 - ref) < 0.1f
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (selected) palette.accentLedActive else palette.rackPanel,
-                                border = BorderStroke(1.dp, palette.rackBorder),
-                                modifier = Modifier.clickable { referenceA4 = ref }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "${ref.toInt()} Hz",
-                                    color = if (selected) Color(0xFF081018) else palette.inkPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    if (isEn) "Clean Monitor (DI)" else "Monitor Limpo (DI)",
+                                    color = if (monitorCleanSignal) Color(0xFF0E1318) else Color(0xFFE2E8F0),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
+                                Text(
+                                    if (monitorCleanSignal) "ON" else "OFF",
+                                    color = if (monitorCleanSignal) Color(0xFF0E1318) else Color(0xFF94A3B8),
+                                    fontSize = 9.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                if (isEn) "TUNING / TRANSPOSITION" else "AFINAÇÃO / TRANSPOSIÇÃO",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                listOf(0 to "Std", -1 to "Eb", -2 to "D", -3 to "Db", -4 to "C")
+                                    .forEach { (semitones, label) ->
+                                        val selected = transposeSemitones == semitones
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(28.dp)
+                                                .clickable { transposeSemitones = semitones },
+                                            shape = RoundedCornerShape(5.dp),
+                                            color = if (selected) Color.White else Color(0xFF252D36),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (selected) Color.White else Color(0xFF475569)
+                                            )
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    label,
+                                                    color = if (selected) Color(0xFF0E1318) else Color(0xFFCBD5E1),
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                if (isEn) "REFERENCE A4" else "CALIBRAÇÃO A4",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                listOf(432f, 440f, 442f).forEach { ref ->
+                                    val selected = abs(referenceA4 - ref) < 0.1f
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(28.dp)
+                                            .clickable { referenceA4 = ref },
+                                        shape = RoundedCornerShape(5.dp),
+                                        color = if (selected) Color.White else Color(0xFF252D36),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selected) Color.White else Color(0xFF475569)
+                                        )
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                "${ref.toInt()} Hz",
+                                                color = if (selected) Color(0xFF0E1318) else Color(0xFFCBD5E1),
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

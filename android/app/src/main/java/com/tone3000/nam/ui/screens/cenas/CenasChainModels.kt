@@ -6,11 +6,13 @@ import com.tone3000.nam.model.NamCategory
 import com.tone3000.nam.model.SlotBypassState
 import com.tone3000.nam.model.SlotModuleType
 import com.tone3000.nam.model.SlotState
+import com.tone3000.nam.model.StageCellCoord
 import com.tone3000.nam.model.SubSceneState
 
 const val RAIL_SLOTS_PER_PAGE = 6
 
 sealed interface CenasInspectTarget {
+    data object MixerNode : CenasInspectTarget
     data object InputNode : CenasInspectTarget
     data object OutputNode : CenasInspectTarget
     data class SlotNode(val slotIndex: Int) : CenasInspectTarget
@@ -78,6 +80,168 @@ fun buildRailPageItems(
         totalPages = totalPages,
         occupiedCount = occupiedCount
     )
+}
+
+data class StageLaneCapacities(
+    val lane1: Int,
+    val lane2: Int,
+    val lane3: Int
+) {
+    val total: Int get() = lane1 + lane2 + lane3
+
+    fun forLane(lane: Int): Int = when (lane) {
+        0 -> lane1
+        1 -> lane2
+        2 -> lane3
+        else -> 0
+    }
+}
+
+sealed interface StageLaneItem {
+    val coord: StageCellCoord
+
+    data class Slot(
+        val slot: SlotState,
+        val orderIdx: Int,
+        override val coord: StageCellCoord
+    ) : StageLaneItem
+
+    data class Add(
+        val targetSlotIndex: Int,
+        override val coord: StageCellCoord
+    ) : StageLaneItem
+
+    data class Empty(override val coord: StageCellCoord) : StageLaneItem
+}
+
+data class StageLanesLayout(
+    val lanes: List<List<StageLaneItem>>,
+    val resolvedPositions: Map<Int, StageCellCoord>,
+    val addCoord: StageCellCoord?,
+    val occupiedCount: Int
+)
+
+private fun compareStageCoords(a: StageCellCoord, b: StageCellCoord): Int =
+    if (a.lane != b.lane) a.lane.compareTo(b.lane) else a.col.compareTo(b.col)
+
+fun buildStageLanes(
+    orderedSlots: List<SlotState>,
+    capacities: StageLaneCapacities,
+    addAnchor: StageCellCoord? = null
+): StageLanesLayout {
+    val allCoords = (0..2).flatMap { lane ->
+        (0 until capacities.forLane(lane)).map { col -> StageCellCoord(lane, col) }
+    }
+    val occupied = orderedSlots.filter { it.isOccupied }
+    val taken = mutableSetOf<StageCellCoord>()
+    val resolved = mutableMapOf<Int, StageCellCoord>()
+    val pending = mutableListOf<SlotState>()
+
+    occupied.forEach { slot ->
+        val position = slot.stagePosition
+        if (position != null &&
+            position in allCoords &&
+            taken.add(position)
+        ) {
+            resolved[slot.slotIndex] = position
+        } else {
+            pending += slot
+        }
+    }
+
+    pending.forEach { slot ->
+        allCoords.firstOrNull { it !in taken }?.let { position ->
+            taken += position
+            resolved[slot.slotIndex] = position
+        }
+    }
+
+    val placed = occupied.sortedWith { a, b ->
+        compareStageCoords(
+            resolved[a.slotIndex] ?: StageCellCoord(0, 0),
+            resolved[b.slotIndex] ?: StageCellCoord(0, 0)
+        )
+    }
+    val addCoord = if (occupied.size < capacities.total) {
+        addAnchor?.takeIf { it in allCoords && it !in taken }
+            ?: run {
+                val lastPosition = placed.lastOrNull()?.let { resolved[it.slotIndex] }
+                allCoords.firstOrNull { it !in taken && (lastPosition == null || compareStageCoords(it, lastPosition) > 0) }
+                    ?: allCoords.firstOrNull { it !in taken }
+            }
+    } else {
+        null
+    }
+
+    val cells = mutableMapOf<StageCellCoord, StageLaneItem>()
+    placed.forEachIndexed { orderIdx, slot ->
+        resolved[slot.slotIndex]?.let { coord ->
+            cells[coord] = StageLaneItem.Slot(slot, orderIdx, coord)
+        }
+    }
+    addCoord?.let { cells[it] = StageLaneItem.Add(occupied.size, it) }
+
+    val lanes = (0..2).map { lane ->
+        (0 until capacities.forLane(lane)).map { col ->
+            val coord = StageCellCoord(lane, col)
+            cells[coord] ?: StageLaneItem.Empty(coord)
+        }
+    }
+    return StageLanesLayout(lanes, resolved, addCoord, occupied.size)
+}
+
+data class StageMoveResult(
+    val slots: List<SlotState>,
+    val routingOrder: List<Int>,
+    val addAnchor: StageCellCoord? = null
+)
+
+fun moveSlotToStagePosition(
+    slots: List<SlotState>,
+    routingOrder: List<Int>,
+    fromSlotIndex: Int,
+    targetCoord: StageCellCoord,
+    capacities: StageLaneCapacities,
+    currentAddAnchor: StageCellCoord? = null
+): StageMoveResult {
+    if (targetCoord.lane !in 0..2 || targetCoord.col !in 0 until capacities.forLane(targetCoord.lane)) {
+        return StageMoveResult(slots, routingOrder, currentAddAnchor)
+    }
+
+    val order = routingOrder.ifEmpty { slots.indices.toList() }
+    val orderedOccupied = order.mapNotNull(slots::getOrNull).filter { it.isOccupied }
+    val layout = buildStageLanes(orderedOccupied, capacities, currentAddAnchor)
+    val fromCoord = layout.resolvedPositions[fromSlotIndex]
+        ?: return StageMoveResult(slots, routingOrder, currentAddAnchor)
+    if (fromCoord == targetCoord) return StageMoveResult(slots, routingOrder, currentAddAnchor)
+
+    val occupant = layout.resolvedPositions.entries.firstOrNull { it.value == targetCoord }?.key
+    val nextSlots = slots.map { slot ->
+        when (slot.slotIndex) {
+            fromSlotIndex -> slot.copy(stagePosition = targetCoord)
+            occupant -> slot.copy(stagePosition = fromCoord)
+            else -> {
+                val resolved = layout.resolvedPositions[slot.slotIndex]
+                if (slot.isOccupied && slot.stagePosition == null && resolved != null) {
+                    slot.copy(stagePosition = resolved)
+                } else {
+                    slot
+                }
+            }
+        }
+    }
+    val placedOrder = nextSlots
+        .filter { it.isOccupied }
+        .sortedWith { a, b ->
+            compareStageCoords(
+                a.stagePosition ?: StageCellCoord(0, 0),
+                b.stagePosition ?: StageCellCoord(0, 0)
+            )
+        }
+        .map { it.slotIndex }
+    val nextOrder = placedOrder + order.filterNot { it in placedOrder }
+    val nextAddAnchor = if (layout.addCoord == targetCoord) fromCoord else currentAddAnchor
+    return StageMoveResult(nextSlots, nextOrder, nextAddAnchor)
 }
 
 enum class SceneTemplateId(

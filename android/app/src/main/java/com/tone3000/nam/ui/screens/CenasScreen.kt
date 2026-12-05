@@ -15,10 +15,12 @@ import com.tone3000.nam.model.ReverbParams
 import com.tone3000.nam.model.RigScene
 import com.tone3000.nam.model.RigUiState
 import com.tone3000.nam.model.SlotState
+import com.tone3000.nam.model.StageCellCoord
 import com.tone3000.nam.model.TelemetrySnapshot
 import com.tone3000.nam.model.WhammyMode
 import com.tone3000.nam.model.WhammyParams
 import com.tone3000.nam.ui.screens.cenas.CenasUnifiedScreen
+import com.tone3000.nam.ui.screens.cenas.StageLaneCapacities
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -42,6 +44,8 @@ fun CenasScreen(
     onClearSlot: (Int) -> Unit,
     onRemoveChainModule: (Int) -> Unit = { onClearSlot(it) },
     onMoveChainModule: (Int, Int) -> Unit = { _, _ -> },
+    onMoveSlotToStagePosition: (Int, StageCellCoord, StageLaneCapacities) -> Unit = { _, _, _ -> },
+    onMoveAddButtonToStagePosition: (StageCellCoord, StageLaneCapacities) -> Unit = { _, _ -> },
     onUpdateSlotKnob: (Int, KnobIndex, Float) -> Unit,
     onToggleSlotEq: (Int) -> Unit = {},
     onUpdateSlotGate: (Int, Boolean, Float) -> Unit,
@@ -79,6 +83,8 @@ fun CenasScreen(
         onToggleSlotBypass = onToggleSlotBypass,
         onRemoveChainModule = onRemoveChainModule,
         onMoveChainModule = onMoveChainModule,
+        onMoveSlotToStagePosition = onMoveSlotToStagePosition,
+        onMoveAddButtonToStagePosition = onMoveAddButtonToStagePosition,
         onUpdateSlotKnob = onUpdateSlotKnob,
         onToggleSlotEq = onToggleSlotEq,
         onUpdateSlotGate = onUpdateSlotGate,

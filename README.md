@@ -1,29 +1,66 @@
-# IONAM — APK de teste
+# IONAM
 
-Versão de desenvolvimento, derivada da Work Buddy.
+IONAM (CORDEX Audio Platform) é um processador de guitarra para Android e navegador. O aplicativo Android hospeda modelos Neural Amp Modeler (NAM) e efeitos DSP em uma cadeia de sinal; a versão web oferece uma interface de pré-visualização e um motor de áudio baseado em Web Audio.
 
-Requisitos: JDK 17, Android SDK Platform 35, Build Tools 34.0.0, NDK 27.0.12077973 e CMake 3.22.1. O Android Studio pode instalar esses componentes pelo SDK Manager. O primeiro build precisa de conexão para baixar o Gradle e as dependências Maven.
+## Funcionalidades
 
-Abra a pasta android no Android Studio ou defina ANDROID_HOME com o caminho local do SDK. Execute no Windows:
+- **Início:** estado do motor, standby, modo ECO, entrada e saída de áudio, controles de mixer, fonte Test Riff e acesso rápido ao afinador e metrônomo.
+- **Cenas:** cadeia de módulos NAM/DSP, organização tátil dos cartões, cenas salvas e subcenas A/B/C, Tone Stack, gate, EQ e controles de bypass.
+- **Acervo:** importação e organização de modelos NAM, favoritos e seleção entre variantes de um mesmo grupo.
+- **Monitor:** telemetria de áudio, incluindo níveis, carga DSP, latência e xruns.
+- **Efeitos:** Chorus, Delay, Reverb, Compressor, Whammy e Octaver, com parâmetros controlados por módulo.
+- **Web:** interface React/TypeScript com telas equivalentes, armazenamento no navegador e processamento por Web Audio.
 
-    cd android
-    .\gradlew.bat assembleDebug
+O Android inicia em standby e solicita acesso ao microfone para processar áudio. O suporte de baixa latência depende do hardware e da versão do Android.
 
-No Linux ou macOS:
+## Estrutura do repositório
 
-    cd android
-    sh ./gradlew assembleDebug
+- `android/`: aplicativo Kotlin/Jetpack Compose, estado da aplicação, persistência e integração JNI.
+- `src/` e `include/`: motor de áudio nativo C++20, host Oboe, processador NAM, DSP e ponte JNI.
+- `src-web/`: interface React/TypeScript, armazenamento local, lógica de cenas e motor Web Audio.
+- `third_party/`: código e avisos de licença das dependências nativas.
+- `.github/workflows/apk.yml`: build de distribuição de teste para as branches `develop` e `main`.
+- [CURRENT_HANDOFF.md](CURRENT_HANDOFF.md): estado da versão, funcionalidades, arquitetura e orientações de continuidade.
+- [TECHNICAL_REFERENCE.md](TECHNICAL_REFERENCE.md): capacidades e contratos técnicos que precisam permanecer sincronizados.
 
-O APK assinado para teste será gerado em android/app/build/outputs/apk/debug/app-debug.apk. Renomeie cada APK ao arquivar para identificar sua versão. As versões usam o mesmo ID do aplicativo, com.tone3000.nam. Instalar uma sobre a outra pode substituir a versão instalada ou ser bloqueado pelo Android quando a assinatura for diferente.
+## Versão e distribuição
 
-O código nativo necessário do NAM Core, Eigen e nlohmann/json está em third_party. O código de exemplo e o acervo de capturas são dispensáveis para gerar o APK. Para testar a inferência no aparelho, importe uma captura NAM autorizada pelo Acervo.
+A configuração Android atual declara `versionName 1.0.0` e `versionCode 1`. O workflow do GitHub gera uma distribuição **debug** e publica-a como artefato da execução; não cria uma versão do GitHub Releases nem configura assinatura de produção. O APK e os diretórios de build são ignorados pelo Git.
 
-Para usar CMake e Ninja instalados fora do SDK, configure cmake.dir no android/local.properties e passe -PcordexCmakeVersion=<versão> e, se necessário, -PcordexNinjaPath=<caminho>. O arquivo local.properties deve ficar fora do Git.
+## Build Android
 
-## Fontes e licenças de terceiros
+Requisitos: JDK 17, Android SDK Platform 35, Build Tools 34.0.0, NDK 27.0.12077973 e CMake 3.22.1. O módulo Android compila para `arm64-v8a` e requer Android API 29 ou superior.
 
-Os avisos do NAM Core, AudioDSPTools, Eigen e nlohmann/json ficam em third_party/NeuralAmpModelerCore. O texto da licença Apache 2.0 do Oboe 1.9.0 fica em third_party/Oboe. O build usa o FFT padrão do Eigen, baseado em kissfft. As árvores de testes e benchmarks das dependências ficam fora deste projeto.
+No PowerShell:
 
-Ao distribuir um APK, informe aos destinatários como obter o código correspondente dos componentes cobertos pela MPL 2.0, que está nesta árvore de código. Conserve os avisos e textos de licença junto à distribuição.
+```powershell
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+Set-Location .\android
+.\gradlew.bat --no-daemon :app:packageDebugDistribution
+```
 
-Para distribuir o APK de teste com todos os arquivos, na pasta android, execute gradlew.bat :app:packageDebugDistribution (Windows) ou sh ./gradlew :app:packageDebugDistribution (Linux/macOS). Envie android/app/build/outputs/distribution/ionam-debug-distribution.zip. O APK também contém uma cópia do fonte correspondente em assets/third-party/eigen-source.zip.
+O APK de depuração fica em `android/app/build/outputs/apk/debug/app-debug.apk`. O pacote para distribuição de teste fica em `android/app/build/outputs/distribution/ionam-debug-distribution.zip` e inclui os avisos de terceiros.
+
+Para compilar apenas o APK, execute `.\gradlew.bat --no-daemon assembleDebug` dentro de `android`. No Linux/macOS, use `sh ./gradlew --no-daemon :app:packageDebugDistribution`.
+
+## Build e testes web
+
+O repositório mantém `bun.lock`; use Bun para instalar dependências de forma reproduzível:
+
+```sh
+bun install --frozen-lockfile
+bun run dev
+bun run lint
+bun run test
+bun run build
+```
+
+O servidor de desenvolvimento Vite usa a porta 3000. Os testes cobrem a lógica da cadeia de cenas.
+
+## CI
+
+Push para `develop` ou `main`, assim como execução manual, inicia o workflow `APK de teste`. O artefato resultante é nomeado `ionam-<branch>-debug` e contém `ionam-debug-distribution.zip`.
+
+## Licenças de terceiros
+
+Preserve os avisos e licenças distribuídos com as dependências. O pacote de teste reúne os avisos aplicáveis e o código-fonte correspondente do Eigen utilizado pelo aplicativo; consulte `third_party/` e `android/app/distribution-notices/` antes de redistribuir.

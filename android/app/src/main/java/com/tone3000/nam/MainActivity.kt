@@ -56,6 +56,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,9 +90,7 @@ import com.tone3000.nam.model.SlotModuleType
 import com.tone3000.nam.model.TARGET_PRESET_LATENCY_MS
 import com.tone3000.nam.ui.components.BetaLabDialog
 import com.tone3000.nam.ui.components.CenasNavIcon
-import com.tone3000.nam.ui.components.MetronomeIcon
 import com.tone3000.nam.ui.components.MetronomeSheet
-import com.tone3000.nam.ui.components.TunerIcon
 import com.tone3000.nam.ui.components.TunerSheet
 import com.tone3000.nam.ui.components.tactileMechanicalPress
 import com.tone3000.nam.ui.i18n.resolveCordexStrings
@@ -144,6 +143,10 @@ class MainActivity : ComponentActivity() {
                 var showTunerSheet by remember { mutableStateOf(false) }
                 var showMetronomeSheet by remember { mutableStateOf(false) }
                 var showHeaderSceneMenu by remember { mutableStateOf(false) }
+                var showRenameSceneDialog by remember { mutableStateOf(false) }
+                var renameSceneDraft by remember(uiState.activeScene.id) {
+                    mutableStateOf(uiState.activeScene.name)
+                }
 
                 Column(
                     modifier = Modifier
@@ -311,6 +314,32 @@ class MainActivity : ComponentActivity() {
                                         .widthIn(min = 230.dp, max = 300.dp)
                                         .background(Color(0xFF141922))
                                 ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (isEn) "Save scene" else "Salvar cena",
+                                                color = Color.White
+                                            )
+                                        },
+                                        onClick = {
+                                            viewModel.saveActiveScene()
+                                            showHeaderSceneMenu = false
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (isEn) "Rename scene" else "Renomear cena",
+                                                color = Color.White
+                                            )
+                                        },
+                                        onClick = {
+                                            renameSceneDraft = uiState.activeScene.name
+                                            showHeaderSceneMenu = false
+                                            showRenameSceneDialog = true
+                                        }
+                                    )
+                                    HorizontalDivider(color = Color(0xFF2C3545))
                                     uiState.savedScenes.forEach { scene ->
                                         val isCurrent = scene.id == uiState.activeScene.id
                                         val occupiedCount = scene.slots.count {
@@ -359,7 +388,6 @@ class MainActivity : ComponentActivity() {
                                                             )
                                                         }
                                                     }
-                                                    if (uiState.savedScenes.size > 1) {
                                                         IconButton(
                                                             onClick = {
                                                                 if (isCurrent) {
@@ -378,7 +406,6 @@ class MainActivity : ComponentActivity() {
                                                             )
                                                         }
                                                     }
-                                                }
                                             },
                                             onClick = {
                                                 viewModel.loadScene(scene)
@@ -417,63 +444,25 @@ class MainActivity : ComponentActivity() {
                                 softWrap = false
                             )
 
-                            val tunerHighlighted = showTunerSheet || uiState.tunerActive
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = if (tunerHighlighted) Color.White else cordex.cardBg,
-                                border = BorderStroke(1.dp, if (tunerHighlighted) Color.White else cordex.cardBorder),
+                                color = if (uiState.ecoModeEnabled) Color(0xFF16A34A) else cordex.cardBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (uiState.ecoModeEnabled) Color(0xFF22C55E) else cordex.cardBorder
+                                ),
                                 modifier = Modifier.tactileMechanicalPress {
-                                    showTunerSheet = !showTunerSheet
+                                    viewModel.setGlobalEcoMode(!uiState.ecoModeEnabled)
                                 }
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    TunerIcon(
-                                        color = if (tunerHighlighted) Color(0xFF0E1318) else cordex.textPrimary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = strings.chromaticTuner,
-                                        color = if (tunerHighlighted) Color(0xFF0E1318) else cordex.textPrimary,
-                                        fontSize = 9.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (showMetronomeSheet) Color.White else cordex.cardBg,
-                                border = BorderStroke(1.dp, if (showMetronomeSheet) Color.White else cordex.cardBorder),
-                                modifier = Modifier.tactileMechanicalPress {
-                                    showMetronomeSheet = !showMetronomeSheet
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    MetronomeIcon(
-                                        color = if (showMetronomeSheet) Color(0xFF0E1318) else cordex.textPrimary,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = "BPM",
-                                        color = if (showMetronomeSheet) Color(0xFF0E1318) else cordex.textPrimary,
-                                        fontSize = 9.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
+                                Text(
+                                    text = if (uiState.ecoModeEnabled) "ECO ON" else "ECO",
+                                    color = if (uiState.ecoModeEnabled) Color.White else cordex.textSecondary,
+                                    fontSize = 9.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                                )
                             }
 
                             Surface(
@@ -659,7 +648,6 @@ class MainActivity : ComponentActivity() {
                                                 uiState = uiState,
                                                 telemetry = telemetry,
                                                 onToggleEngine = viewModel::toggleEngineRunning,
-                                                onSetTunerState = viewModel::setTunerState,
                                                 onCreateNewScene = viewModel::createNewScene,
                                                 onOpenAcervo = { viewModel.selectTab(AppTab.ACERVO) },
                                                 onOpenCenas = { viewModel.selectTab(AppTab.CENAS) },
@@ -667,9 +655,31 @@ class MainActivity : ComponentActivity() {
                                                 onOpenBetaLab = { showBetaLabDialog = true },
                                                 onSetGlobalEcoMode = viewModel::setGlobalEcoMode,
                                                 onSetAutoEcoProtection = viewModel::setAutoEcoProtection,
+                                                onSetAudioInputSourceMode = viewModel::setAudioInputSourceMode,
                                                 onSelectInputRoute = viewModel::setInputRoute,
                                                 onSelectOutputRoute = viewModel::setOutputRoute,
-                                                onUpdateMasterIo = viewModel::updateMasterIo,
+                                                tunerSheetOpen = showTunerSheet,
+                                                metronomeSheetOpen = showMetronomeSheet,
+                                                onToggleTunerSheet = {
+                                                    if (showTunerSheet) {
+                                                        viewModel.setTunerState(false, false)
+                                                        showTunerSheet = false
+                                                    } else {
+                                                        showGlobalSettings = false
+                                                        showMetronomeSheet = false
+                                                        showTunerSheet = true
+                                                    }
+                                                },
+                                                onToggleMetronomeSheet = {
+                                                    if (showMetronomeSheet) {
+                                                        showMetronomeSheet = false
+                                                    } else {
+                                                        viewModel.setTunerState(false, false)
+                                                        showGlobalSettings = false
+                                                        showTunerSheet = false
+                                                        showMetronomeSheet = true
+                                                    }
+                                                },
                                                 onOpenGlobalSettings = { showGlobalSettings = true }
                                             )
 
@@ -693,6 +703,8 @@ class MainActivity : ComponentActivity() {
                                                 onClearSlot = viewModel::clearSlot,
                                                 onRemoveChainModule = viewModel::removeChainModule,
                                                 onMoveChainModule = viewModel::moveChainModule,
+                                                onMoveSlotToStagePosition = viewModel::moveSlotToStagePosition,
+                                                onMoveAddButtonToStagePosition = viewModel::moveAddButtonToStagePosition,
                                                 onUpdateSlotKnob = viewModel::updateSlotKnob,
                                                 onToggleSlotEq = viewModel::toggleSlotEq,
                                                 onUpdateSlotGate = viewModel::updateSlotGate,
@@ -750,6 +762,44 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    if (showRenameSceneDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showRenameSceneDialog = false },
+                            containerColor = cordex.cardBg,
+                            title = {
+                                Text(
+                                    text = if (isEn) "Rename scene" else "Renomear cena",
+                                    color = cordex.textPrimary
+                                )
+                            },
+                            text = {
+                                OutlinedTextField(
+                                    value = renameSceneDraft,
+                                    onValueChange = { renameSceneDraft = it },
+                                    singleLine = true,
+                                    label = { Text(if (isEn) "Scene name" else "Nome da cena") }
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    enabled = renameSceneDraft.isNotBlank(),
+                                    onClick = {
+                                        viewModel.renameActiveScene(renameSceneDraft.trim())
+                                        viewModel.saveActiveScene()
+                                        showRenameSceneDialog = false
+                                    }
+                                ) {
+                                    Text(if (isEn) "SAVE" else "SALVAR", color = cordex.accent)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showRenameSceneDialog = false }) {
+                                    Text(if (isEn) "CANCEL" else "CANCELAR", color = cordex.textSecondary)
+                                }
+                            }
+                        )
+                    }
+
                     if (showBetaLabDialog) {
                         BetaLabDialog(
                             channelMode = uiState.channelMode,
@@ -764,6 +814,7 @@ class MainActivity : ComponentActivity() {
 
                     if (showTunerSheet) {
                         TunerSheet(
+                            isEn = isEn,
                             tunerActive = uiState.tunerActive,
                             monitorCleanSignal = uiState.tunerMonitorClean,
                             onSetTunerState = viewModel::setTunerState,
@@ -775,7 +826,10 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (showMetronomeSheet) {
-                        MetronomeSheet(onDismiss = { showMetronomeSheet = false })
+                        MetronomeSheet(
+                            isEn = isEn,
+                            onDismiss = { showMetronomeSheet = false }
+                        )
                     }
 
                     uiState.pendingDistortionImport?.let { pending ->

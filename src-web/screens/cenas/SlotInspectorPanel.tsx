@@ -106,7 +106,6 @@ export const SlotInspectorPanel: React.FC<SlotInspectorPanelProps> = ({
   }
 
   const inputKnobSize = isCompactHeight ? 64 : 74;
-  const outputKnobSize = isCompactHeight ? 74 : 88;
   const pedalKnobSize = isCompactHeight ? 66 : 78;
   const cabKnobSize = isCompactHeight ? 68 : 82;
   const ampKnobSize = isCompactHeight ? 58 : 70;
@@ -189,28 +188,37 @@ export const SlotInspectorPanel: React.FC<SlotInspectorPanelProps> = ({
     );
   }
 
-  // 2. Input Stage Overlay (triggered on IN tap)
-  if (inspectTarget?.kind === 'input') {
+  // 2. Mixer I/O Overlay (triggered on the combined IN/OUT card)
+  if (inspectTarget?.kind === 'mixer') {
     return (
       <div
         className="fixed top-[38px] [@media(max-height:500px)]:top-[32px] inset-x-0 bottom-0 z-40 bg-[#06080B]/55 backdrop-blur-[2px] flex items-end justify-center p-4 [@media(max-height:500px)]:p-2"
         onClick={onClose}
       >
         <section
-          aria-label={strings.isEn ? 'Input stage hardware controls' : 'Controles do estágio de entrada'}
+          aria-label={strings.isEn ? 'Master EQ and I/O controls' : 'Controles de EQ Master e I/O'}
           onClick={(e) => e.stopPropagation()}
           className="w-full max-w-3xl max-h-[82vh] overflow-y-auto overflow-x-hidden rounded-2xl border bg-[#121720] border-[#293242] px-4 sm:px-5 py-3.5 [@media(max-height:500px)]:py-2.5 shadow-2xl flex flex-col gap-3 [@media(max-height:500px)]:gap-2"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#242C3A]">
             <div className="flex items-center gap-2 text-xs min-w-0">
-              <span className="font-mono-tech font-bold text-white shrink-0">IN</span>
+              <span className="font-mono-tech font-bold text-white shrink-0">MIXER I/O</span>
               <span className="text-slate-500" aria-hidden="true">·</span>
-              <span className="font-semibold text-slate-200 truncate">
-                {strings.isEn ? 'Input Gain, Signal Metering & Noise Gate' : 'Ganho de Entrada, Medição & Noise Gate'}
-              </span>
+              <span className="font-semibold text-slate-200 truncate">IN · EQ/GATE · MASTER OUT</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onUpdateMasterIo({ inputEqEnabled: !masterIo.inputEqEnabled })}
+                className={`h-8 px-3 rounded-lg font-mono-tech text-[11px] font-bold border cursor-pointer transition-all whitespace-nowrap shrink-0 ${
+                  masterIo.inputEqEnabled
+                    ? 'bg-white text-[#0B0D10] border-white hover:bg-slate-200'
+                    : 'bg-[#181E27] border-[#2D3748] text-slate-300 hover:bg-[#252E3D] hover:border-white hover:text-white'
+                }`}
+              >
+                EQ {masterIo.inputEqEnabled ? 'ON' : 'OFF'}
+              </button>
               <button
                 type="button"
                 onClick={() => onUpdateMasterIo({ inputGateEnabled: !masterIo.inputGateEnabled })}
@@ -265,81 +273,54 @@ export const SlotInspectorPanel: React.FC<SlotInspectorPanelProps> = ({
             ))}
           </div>
 
-          <div className="flex flex-col items-center gap-2 py-1">
-            <div className="flex flex-wrap items-center justify-center gap-8 sm:gap-14">
-              <AmpKnob
-                label="IN GAIN"
-                value={masterIo.inputGainDb}
-                min={-24}
-                max={24}
-                step={0.5}
-                unit="dB"
-                size={inputKnobSize}
-                accentColor="#FFFFFF"
-                onChange={(v) => onUpdateMasterIo({ inputGainDb: v })}
-              />
-              {masterIo.inputGateEnabled ? (
-                <AmpKnob
-                  label="GATE THR"
-                  value={masterIo.inputGateThresholdDb}
-                  min={-80}
-                  max={-15}
-                  step={1}
-                  unit="dB"
-                  decimals={0}
-                  size={inputKnobSize}
-                  accentColor="#FFFFFF"
-                  onChange={(v) => onUpdateMasterIo({ inputGateThresholdDb: v })}
-                />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onUpdateMasterIo({ inputGateEnabled: true })}
-                  className={`${
-                    isCompactHeight ? 'w-[76px] h-[76px]' : 'w-[88px] h-[88px]'
-                  } rounded-xl border border-dashed border-[#475569] bg-[#0B0E14] flex flex-col items-center justify-center gap-1 cursor-pointer hover:bg-[#192230] hover:border-white transition-all`}
-                >
-                  <Shield className="w-4 h-4 text-slate-300" />
-                  <span className="font-mono-tech text-[10px] font-bold text-slate-200 whitespace-nowrap">GATE</span>
-                  <span className="font-mono-tech text-[9.5px] text-slate-400 whitespace-nowrap">OFF</span>
-                </button>
-              )}
-            </div>
-            <span className="font-mono-tech text-[10px] text-slate-400 text-center">
-              {strings.isEn
-                ? 'Input Tone Stack (Low / Mid / High) is controlled once in Home → Master I/O'
-                : 'Equalização de entrada (Grave / Médio / Agudo) centralizada em Início → Master I/O'}
-            </span>
-          </div>
-        </section>
-      </div>
-    );
-  }
-
-  // 3. Output Stage Overlay (triggered on OUT tap)
-  if (inspectTarget?.kind === 'output') {
-    return (
-      <div
-        className="fixed top-[38px] [@media(max-height:500px)]:top-[32px] inset-x-0 bottom-0 z-40 bg-[#06080B]/55 backdrop-blur-[2px] flex items-end justify-center p-4"
-        onClick={onClose}
-      >
-        <section
-          aria-label={strings.isEn ? 'Output stage hardware controls' : 'Controles do estágio de saída'}
-          onClick={(e) => e.stopPropagation()}
-          className="w-full max-w-xl rounded-2xl border bg-[#121720] border-[#293242] px-5 py-4 shadow-2xl flex flex-col gap-4"
-        >
-          <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-[#242C3A]">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="font-mono-tech font-bold text-white">OUTPUT STAGE</span>
-              <span className="text-slate-500" aria-hidden="true">·</span>
-              <span className="font-semibold text-slate-200">
-                {strings.isEn ? 'Master Output Volume' : 'Volume Final de Saída'}
-              </span>
-            </div>
-            {closeButton}
-          </div>
-
-          <div className="flex items-center justify-center py-2">
+          <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-5 py-1">
+            <AmpKnob
+              label="IN GAIN"
+              value={masterIo.inputGainDb}
+              min={-24}
+              max={24}
+              step={0.5}
+              unit="dB"
+              size={inputKnobSize}
+              accentColor="#FFFFFF"
+              onChange={(v) => onUpdateMasterIo({ inputGainDb: v })}
+            />
+            <AmpKnob
+              label={strings.isEn ? 'LOW' : 'GRAVE'}
+              value={masterIo.lowDb}
+              min={-12}
+              max={12}
+              step={0.5}
+              unit="dB"
+              size={inputKnobSize}
+              accentColor="#FFFFFF"
+              dimmed={!masterIo.inputEqEnabled}
+              onChange={(v) => onUpdateMasterIo({ lowDb: v })}
+            />
+            <AmpKnob
+              label={strings.isEn ? 'MID' : 'MÉDIO'}
+              value={masterIo.midDb}
+              min={-12}
+              max={12}
+              step={0.5}
+              unit="dB"
+              size={inputKnobSize}
+              accentColor="#FFFFFF"
+              dimmed={!masterIo.inputEqEnabled}
+              onChange={(v) => onUpdateMasterIo({ midDb: v })}
+            />
+            <AmpKnob
+              label={strings.isEn ? 'HIGH' : 'AGUDO'}
+              value={masterIo.highDb}
+              min={-12}
+              max={12}
+              step={0.5}
+              unit="dB"
+              size={inputKnobSize}
+              accentColor="#FFFFFF"
+              dimmed={!masterIo.inputEqEnabled}
+              onChange={(v) => onUpdateMasterIo({ highDb: v })}
+            />
             <AmpKnob
               label="MASTER OUT"
               value={masterIo.outputGainDb}
@@ -347,17 +328,43 @@ export const SlotInspectorPanel: React.FC<SlotInspectorPanelProps> = ({
               max={24}
               step={0.5}
               unit="dB"
-              size={outputKnobSize}
+              size={inputKnobSize}
               accentColor="#E2E8F0"
               onChange={(v) => onUpdateMasterIo({ outputGainDb: v })}
             />
+            {masterIo.inputGateEnabled ? (
+              <AmpKnob
+                label="GATE THR"
+                value={masterIo.inputGateThresholdDb}
+                min={-80}
+                max={-15}
+                step={1}
+                unit="dB"
+                decimals={0}
+                size={inputKnobSize}
+                accentColor="#FFFFFF"
+                onChange={(v) => onUpdateMasterIo({ inputGateThresholdDb: v })}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => onUpdateMasterIo({ inputGateEnabled: true })}
+                className={`${
+                  isCompactHeight ? 'w-[76px] h-[76px]' : 'w-[88px] h-[88px]'
+                } rounded-xl border border-dashed border-[#475569] bg-[#0B0E14] flex flex-col items-center justify-center gap-1 cursor-pointer hover:bg-[#192230] hover:border-white transition-all`}
+              >
+                <Shield className="w-4 h-4 text-slate-300" />
+                <span className="font-mono-tech text-[10px] font-bold text-slate-200 whitespace-nowrap">GATE</span>
+                <span className="font-mono-tech text-[9.5px] text-slate-400 whitespace-nowrap">OFF</span>
+              </button>
+            )}
           </div>
         </section>
       </div>
     );
   }
 
-  // 4. Module Hardware Controls Overlay (opened ONLY when clicking a module)
+  // 3. Module Hardware Controls Overlay (opened ONLY when clicking a module)
   if (!selectedSlot) return null;
   const selectedCat = resolveCenasCategory(selectedSlot, acervoItems);
   const selectedStyle = CENAS_CATEGORY_STYLES[selectedCat];

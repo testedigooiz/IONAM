@@ -11,22 +11,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,8 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.tone3000.nam.ui.theme.LocalCordexPalette
-import com.tone3000.nam.ui.theme.LocalStudioRackPalette
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -72,10 +72,9 @@ private enum class TimeSignature(val label: String, val beats: Int) {
 
 @Composable
 fun MetronomeSheet(
+    isEn: Boolean,
     onDismiss: () -> Unit
 ) {
-    val cordex = LocalCordexPalette.current
-    val palette = LocalStudioRackPalette.current
     val haptic = LocalHapticFeedback.current
 
     var bpm by remember { mutableIntStateOf(120) }
@@ -223,69 +222,83 @@ fun MetronomeSheet(
         onDispose { isPlaying = false }
     }
 
-    Dialog(onDismissRequest = {
-        isPlaying = false
-        onDismiss()
-    }) {
-        RackFaceplateContainer(
-            useOliveOrAmpPlate = false,
-            modifier = Modifier.fillMaxWidth()
+    Dialog(
+        onDismissRequest = {
+            isPlaying = false
+            onDismiss()
+        },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.82f)
+                .widthIn(max = 672.dp),
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xFF1A2028),
+            border = BorderStroke(1.dp, Color(0xFF5A6B7E))
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            Column {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF12171D))
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Text(
+                        text = if (isEn) "STUDIO METRONOME" else "METRÔNOMO DE ESTÚDIO",
+                        color = Color(0xFFE2E8F0),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    IconButton(
+                        onClick = {
+                            isPlaying = false
+                            onDismiss()
+                        },
+                        modifier = Modifier.size(32.dp)
                     ) {
-                        MetronomeIcon(color = palette.headColor, modifier = Modifier.size(22.dp))
-                        Text(
-                            text = "METRÔNOMO DE ESTÚDIO",
-                            color = cordex.textPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = if (isEn) "Close metronome" else "Fechar metrônomo",
+                            tint = Color(0xFFCBD5E1),
+                            modifier = Modifier.size(18.dp)
                         )
-                    }
-                    IconButton(onClick = {
-                        isPlaying = false
-                        onDismiss()
-                    }) {
-                        Icon(Icons.Default.Close, contentDescription = "Fechar", tint = cordex.textPrimary)
                     }
                 }
 
-                // Recessed OLED BPM & Beat LEDs Display
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = cordex.oledBg,
-                    border = BorderStroke(1.dp, cordex.oledInsetBorder),
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp)
+                        .height(156.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier
+                            .weight(1.05f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(20.dp),
+                            horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             for (i in 0 until signature.beats) {
                                 val lit = isPlaying && currentBeat == i
                                 val ledColor = when {
-                                    lit && i == 0 -> Color(0xFF22FF9E)
-                                    lit -> Color(0xFF38BDF8)
-                                    else -> Color(0xFF334155)
+                                    lit && i == 0 -> Color.White
+                                    lit -> Color(0xFF94A3B8)
+                                    else -> Color(0xFF252D36)
                                 }
                                 Box(
                                     modifier = Modifier
+                                        .padding(horizontal = 5.dp)
                                         .size(if (i == 0) 18.dp else 14.dp)
                                         .clip(CircleShape)
                                         .background(ledColor)
@@ -293,115 +306,165 @@ fun MetronomeSheet(
                             }
                         }
 
-                        // BPM Display + +/- Step Controls
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            StepButton("-5") { bpm = (bpm - 5).coerceIn(40, 240) }
-                            StepButton("-1") { bpm = (bpm - 1).coerceIn(40, 240) }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    text = "$bpm",
-                                    color = Color(0xFFF8FAFC),
-                                    fontSize = 38.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    style = TextStyle(fontFeatureSettings = "tnum")
-                                )
-                                Text("BPM", color = Color(0xFF94A3B8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-                            StepButton("+1") { bpm = (bpm + 1).coerceIn(40, 240) }
-                            StepButton("+5") { bpm = (bpm + 5).coerceIn(40, 240) }
-                        }
-                    }
-                }
-
-                Slider(
-                    value = bpm.toFloat(),
-                    onValueChange = { bpm = it.roundToInt().coerceIn(40, 240) },
-                    valueRange = 40f..240f,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Time Signature Selector (4/4, 3/4, 6/8)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    TimeSignature.entries.forEach { sig ->
-                        val selected = signature == sig
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected) palette.knobTrackFill else palette.rackPanel,
-                            border = BorderStroke(1.dp, if (selected) palette.knobTrackFill else palette.rackBorder),
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { signature = sig }
+                                .fillMaxWidth(),
+                            shape = RoundedCornerShape(9.dp),
+                            color = Color(0xFF12171D),
+                            border = BorderStroke(1.dp, Color(0xFF334155))
                         ) {
-                            Text(
-                                text = sig.label,
-                                color = if (selected) Color(0xFF081018) else palette.inkPrimary,
-                                fontSize = 13.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp)
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        text = "$bpm",
+                                        color = Color(0xFFF8FAFC),
+                                        fontSize = 38.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        style = TextStyle(fontFeatureSettings = "tnum")
+                                    )
+                                    Text(
+                                        text = "BPM",
+                                        color = Color(0xFF94A3B8),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(start = 6.dp, bottom = 5.dp)
+                                    )
+                                }
+                                Slider(
+                                    value = bpm.toFloat(),
+                                    onValueChange = { bpm = it.roundToInt().coerceIn(40, 240) },
+                                    valueRange = 40f..240f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = Color.White,
+                                        activeTrackColor = Color.White,
+                                        inactiveTrackColor = Color(0xFF475569)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(22.dp)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf(-5, -1, 1, 5).forEach { delta ->
+                                        StepButton(
+                                            label = if (delta > 0) "+$delta" else "$delta",
+                                            onClick = { bpm = (bpm + delta).coerceIn(40, 240) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                }
 
-                // PLAY/PAUSE + TAP TEMPO
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = { isPlaying = !isPlaying },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isPlaying) palette.accentLedBypass else palette.accentLedActive
-                        ),
-                        shape = RoundedCornerShape(10.dp),
+                    Column(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
+                            .weight(0.95f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            tint = Color(0xFF0A1216)
-                        )
-                        Spacer(modifier = Modifier.padding(horizontal = 3.dp))
-                        Text(
-                            text = if (isPlaying) "PAUSE" else "PLAY",
-                            color = Color(0xFF0A1216),
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = palette.rackPanel,
-                        border = BorderStroke(1.5.dp, palette.knobTrackFill),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onPress = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        handleTapTempo()
-                                    }
-                                )
-                            }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(
-                                text = "TAP TEMPO",
-                                color = palette.knobTrackFill,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 13.sp
+                                text = if (isEn) "TIME SIGNATURE" else "COMPASSO",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
                             )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                TimeSignature.entries.forEach { sig ->
+                                    val selected = signature == sig
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(30.dp)
+                                            .clickable { signature = sig },
+                                        shape = RoundedCornerShape(7.dp),
+                                        color = if (selected) Color.White else Color(0xFF252D36),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selected) Color.White else Color(0xFF475569)
+                                        )
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                sig.label,
+                                                color = if (selected) Color(0xFF0E1318) else Color(0xFFCBD5E1),
+                                                fontSize = 11.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .pointerInput(Unit) {
+                                        detectTapGestures(
+                                            onPress = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                handleTapTempo()
+                                            }
+                                        )
+                                    },
+                                shape = RoundedCornerShape(7.dp),
+                                color = Color(0xFF252D36),
+                                border = BorderStroke(1.dp, Color(0xFF64748B))
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "TAP TEMPO",
+                                        color = Color(0xFFE2E8F0),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clickable { isPlaying = !isPlaying },
+                                shape = RoundedCornerShape(7.dp),
+                                color = if (isPlaying) Color(0xFFB91C1C) else Color.White
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = null,
+                                        tint = if (isPlaying) Color.White else Color(0xFF0E1318),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = if (isPlaying) "STOP" else "START",
+                                        color = if (isPlaying) Color.White else Color(0xFF0E1318),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(start = 4.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -411,22 +474,24 @@ fun MetronomeSheet(
 }
 
 @Composable
-private fun StepButton(label: String, onClick: () -> Unit) {
-    val palette = LocalStudioRackPalette.current
+private fun StepButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(6.dp),
-        color = palette.rackPanel,
-        border = BorderStroke(1.dp, palette.rackBorder),
-        modifier = Modifier.clickable { onClick() }
+        color = Color(0xFF252D36),
+        border = BorderStroke(1.dp, Color(0xFF475569)),
+        modifier = modifier
+            .height(26.dp)
+            .clickable { onClick() }
     ) {
-        Text(
-            text = label,
-            color = palette.inkPrimary,
-            fontSize = 12.sp,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                color = Color(0xFFE2E8F0),
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold
+            )
+        }
     }
 }
 

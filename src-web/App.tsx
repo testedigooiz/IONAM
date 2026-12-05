@@ -52,7 +52,7 @@ import {
   saveScenes,
 } from './data/rigStorage';
 import { rigEngine } from './audio/webAudioRigEngine';
-import { CenasNavIcon, HexBoltScrew, MetronomeIcon, TunerIcon, VintageJewelLed } from './components/HardwareIcons';
+import { CenasNavIcon, HexBoltScrew, VintageJewelLed } from './components/HardwareIcons';
 import { TunerSheet } from './components/TunerSheet';
 import { MetronomeSheet } from './components/MetronomeSheet';
 import { BetaLabModal } from './components/BetaLabModal';
@@ -239,6 +239,30 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleToggleTuner = () => {
+    if (tunerOpen) {
+      setTunerOpen(false);
+      setTunerMonitorClean(false);
+      rigEngine.setTunerCleanMonitor(false);
+    } else {
+      setMetronomeOpen(false);
+      setSettingsOpen(false);
+      setTunerOpen(true);
+    }
+  };
+
+  const handleToggleMetronome = () => {
+    if (metronomeOpen) {
+      setMetronomeOpen(false);
+    } else {
+      setTunerOpen(false);
+      setTunerMonitorClean(false);
+      rigEngine.setTunerCleanMonitor(false);
+      setSettingsOpen(false);
+      setMetronomeOpen(true);
+    }
+  };
+
   const handleChangeInputSourceMode = async (mode: AudioInputSourceMode) => {
     setPrefs((p) => ({ ...p, audioInputSourceMode: mode }));
     setActiveInputLabel(mode === 'test-riff' ? 'DI Guitar Test Riff' : 'Audio Interface / Mic');
@@ -291,11 +315,25 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteScene = (sceneId: string) => {
-    if (savedScenes.length <= 1) return;
     const remaining = savedScenes.filter((s) => s.id !== sceneId);
+
+    if (remaining.length === 0) {
+      const emptyScene = createEmptyScene(strings.isEn ? 'Scene 1' : 'Cena 1');
+      setSavedScenes([emptyScene]);
+      setActiveSceneId(emptyScene.id);
+      setSelectedSlotIndex(0);
+      showToast(
+        strings.isEn
+          ? 'Last scene deleted. A blank scene was created.'
+          : 'Última cena excluída. Uma cena vazia foi criada.'
+      );
+      return;
+    }
+
     setSavedScenes(remaining);
     if (activeSceneId === sceneId) {
       setActiveSceneId(remaining[0].id);
+      setSelectedSlotIndex(0);
     }
   };
 
@@ -869,7 +907,7 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Center Actions: Active Saved Scenes Dropdown + New Scene between IONAM and Tuner */}
+        {/* Center Actions: Active Saved Scenes Dropdown + New Scene */}
         <div ref={sceneMenuRef} className="relative flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -948,24 +986,22 @@ export const App: React.FC = () => {
                         </div>
                       </div>
                     </button>
-                    {savedScenes.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteScene(scene.id);
-                        }}
-                        aria-label={strings.isEn ? `Delete ${scene.name}` : `Excluir ${scene.name}`}
-                        className={`mr-1.5 p-1 rounded cursor-pointer shrink-0 transition-colors ${
-                          isCurrent
-                            ? 'text-[#334155] hover:text-white hover:bg-[#B91C1C]'
-                            : 'text-slate-400 hover:text-white hover:bg-[#B91C1C]'
-                        }`}
-                        title={strings.isEn ? 'Delete Scene' : 'Excluir Cena'}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteScene(scene.id);
+                      }}
+                      aria-label={strings.isEn ? `Delete ${scene.name}` : `Excluir ${scene.name}`}
+                      className={`mr-1.5 p-1 rounded cursor-pointer shrink-0 transition-colors ${
+                        isCurrent
+                          ? 'text-[#334155] hover:text-white hover:bg-[#B91C1C]'
+                          : 'text-slate-400 hover:text-white hover:bg-[#B91C1C]'
+                      }`}
+                      title={strings.isEn ? 'Delete Scene' : 'Excluir Cena'}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 );
               })}
@@ -974,56 +1010,6 @@ export const App: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              if (tunerOpen) {
-                setTunerOpen(false);
-                setTunerMonitorClean(false);
-                rigEngine.setTunerCleanMonitor(false);
-              } else {
-                setMetronomeOpen(false);
-                setSettingsOpen(false);
-                setTunerOpen(true);
-              }
-            }}
-            aria-label={strings.chromaticTuner}
-            className={`px-2.5 [@media(max-height:500px)]:px-2 py-1 rounded-md border font-mono-tech text-[10.5px] font-bold flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap shrink-0 ${
-              tunerOpen
-                ? 'bg-white text-[#0E1318] border-white'
-                : 'bg-[#1B222A] border-[#475569] text-slate-200 hover:bg-[#283242] hover:border-white hover:text-white'
-            }`}
-            title={strings.chromaticTuner}
-          >
-            <TunerIcon size={15} color="currentColor" />
-            <span className="hidden sm:inline">{strings.chromaticTuner}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (metronomeOpen) {
-                setMetronomeOpen(false);
-              } else {
-                setTunerOpen(false);
-                setTunerMonitorClean(false);
-                rigEngine.setTunerCleanMonitor(false);
-                setSettingsOpen(false);
-                setMetronomeOpen(true);
-              }
-            }}
-            aria-label={strings.metronome}
-            className={`px-2.5 [@media(max-height:500px)]:px-2 py-1 rounded-md border font-mono-tech text-[10.5px] font-bold flex items-center gap-1.5 cursor-pointer transition-all whitespace-nowrap shrink-0 ${
-              metronomeOpen
-                ? 'bg-white text-[#0E1318] border-white'
-                : 'bg-[#1B222A] border-[#475569] text-slate-200 hover:bg-[#283242] hover:border-white hover:text-white'
-            }`}
-            title={strings.metronome}
-          >
-            <MetronomeIcon size={15} color="currentColor" />
-            <span className="hidden sm:inline">{strings.metronome}</span>
-          </button>
-
           <button
             type="button"
             onClick={() => {
@@ -1123,19 +1109,15 @@ export const App: React.FC = () => {
                 activeOutputLabel={activeOutputLabel}
                 inputRoute={prefs.inputRoute}
                 outputRoute={prefs.outputRoute}
-                activeScene={activeScene}
                 telemetry={telemetry}
+                tunerOpen={tunerOpen}
+                metronomeOpen={metronomeOpen}
                 onToggleEngine={handleToggleEngine}
+                onToggleTuner={handleToggleTuner}
+                onToggleMetronome={handleToggleMetronome}
                 onChangeInputSourceMode={handleChangeInputSourceMode}
                 onChangeInputRoute={handleChangeInputRoute}
                 onChangeOutputRoute={handleChangeOutputRoute}
-                onUpdateMasterIo={(patch: Partial<MasterIoState>) =>
-                  updateActiveScene((s) => ({
-                    ...s,
-                    isDirty: true,
-                    masterIo: { ...s.masterIo, ...patch },
-                  }))
-                }
               />
             )}
 

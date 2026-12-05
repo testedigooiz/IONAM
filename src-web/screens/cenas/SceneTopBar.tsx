@@ -11,7 +11,6 @@ import { CordexStrings } from '../../i18n/cordexStrings';
 interface SceneTopBarProps {
   strings: CordexStrings;
   activeScene: RigScene;
-  canDeleteScene: boolean;
   activeModuleCount: number;
   engineRunning: boolean;
   telemetry: TelemetrySnapshot;
@@ -25,7 +24,6 @@ interface SceneTopBarProps {
 export const SceneTopBar: React.FC<SceneTopBarProps> = ({
   strings,
   activeScene,
-  canDeleteScene,
   activeModuleCount,
   engineRunning,
   telemetry,
@@ -61,17 +59,15 @@ export const SceneTopBar: React.FC<SceneTopBarProps> = ({
           <Edit3 className="w-3.5 h-3.5" />
         </button>
 
-        {canDeleteScene && (
-          <button
-            type="button"
-            onClick={() => onDeleteScene(activeScene.id)}
-            aria-label={strings.isEn ? 'Delete scene' : 'Excluir cena'}
-            className="h-8 w-8 [@media(max-height:500px)]:h-7 [@media(max-height:500px)]:w-7 rounded-lg border flex items-center justify-center cursor-pointer bg-[#161B23] border-[#2A3342] text-slate-300 hover:text-white hover:bg-[#B91C1C] hover:border-[#EF4444] transition-colors shrink-0"
-            title={strings.isEn ? 'Delete scene' : 'Excluir cena'}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => onDeleteScene(activeScene.id)}
+          aria-label={strings.isEn ? 'Delete scene' : 'Excluir cena'}
+          className="h-8 w-8 [@media(max-height:500px)]:h-7 [@media(max-height:500px)]:w-7 rounded-lg border flex items-center justify-center cursor-pointer bg-[#161B23] border-[#2A3342] text-slate-300 hover:text-white hover:bg-[#B91C1C] hover:border-[#EF4444] transition-colors shrink-0"
+          title={strings.isEn ? 'Delete scene' : 'Excluir cena'}
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
       </div>
 
       {/* Center: Clean Signal Metadata & Latency */}

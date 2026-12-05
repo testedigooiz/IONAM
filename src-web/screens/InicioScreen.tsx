@@ -1,17 +1,14 @@
 import React, { useState } from 'react';
-import { Info, Mic, Power, Radio, Shield, X } from 'lucide-react';
+import { Info, Mic, Power, Radio, X } from 'lucide-react';
 import {
   AudioInputSourceMode,
   InputRouteMode,
-  MasterIoState,
   OutputRouteMode,
-  RigScene,
   TelemetrySnapshot,
 } from '../model/rigModels';
 import { CordexStrings } from '../i18n/cordexStrings';
-import { AmpKnob } from '../components/RotaryKnob';
 import { HardwareMeterBar } from '../components/HardwareMeterBar';
-import { VintageJewelLed } from '../components/HardwareIcons';
+import { MetronomeIcon, TunerIcon, VintageJewelLed } from '../components/HardwareIcons';
 import { useCompactViewportHeight } from '../hooks/useCompactViewportHeight';
 
 interface InicioScreenProps {
@@ -22,13 +19,15 @@ interface InicioScreenProps {
   activeOutputLabel: string;
   inputRoute: InputRouteMode;
   outputRoute: OutputRouteMode;
-  activeScene: RigScene;
   telemetry: TelemetrySnapshot;
+  tunerOpen: boolean;
+  metronomeOpen: boolean;
   onToggleEngine: () => void;
+  onToggleTuner: () => void;
+  onToggleMetronome: () => void;
   onChangeInputSourceMode: (mode: AudioInputSourceMode) => void;
   onChangeInputRoute: (mode: InputRouteMode) => void;
   onChangeOutputRoute: (mode: OutputRouteMode) => void;
-  onUpdateMasterIo: (patch: Partial<MasterIoState>) => void;
 }
 
 export const InicioScreen: React.FC<InicioScreenProps> = ({
@@ -39,17 +38,18 @@ export const InicioScreen: React.FC<InicioScreenProps> = ({
   activeOutputLabel,
   inputRoute,
   outputRoute,
-  activeScene,
   telemetry,
+  tunerOpen,
+  metronomeOpen,
   onToggleEngine,
+  onToggleTuner,
+  onToggleMetronome,
   onChangeInputSourceMode,
   onChangeInputRoute,
   onChangeOutputRoute,
-  onUpdateMasterIo,
 }) => {
   const [showEngineInfo, setShowEngineInfo] = useState(false);
   const isCompactHeight = useCompactViewportHeight();
-  const knobSize = isCompactHeight ? 38 : 62;
 
   const cardClass = 'bg-[#252D36] border border-[#4B5B73] text-slate-100';
   const oledClass = 'bg-[#12171D] border border-slate-700 text-slate-100';
@@ -219,132 +219,42 @@ export const InicioScreen: React.FC<InicioScreenProps> = ({
           </div>
         </div>
 
-        {/* BOTTOM ROW (100% Width): Full-Width Horizontal Master I/O & Input Tone Stack */}
+        {/* Home quick tools in the former Tone Stack area */}
         <div
-          className={`shrink-0 rounded-xl p-2.5 sm:px-4 [@media(max-height:500px)]:p-1.5 flex flex-col gap-2 [@media(max-height:500px)]:gap-1 overflow-hidden ${cardClass}`}
+          className={`shrink-0 rounded-xl p-2.5 [@media(max-height:500px)]:p-1.5 grid grid-cols-2 gap-2.5 [@media(max-height:500px)]:gap-1.5 ${cardClass}`}
         >
-          <div className="flex items-center justify-between gap-2 shrink-0">
-            <div className="min-w-0 flex items-center gap-1.5">
-              <span className="font-mono-tech text-[9.5px] [@media(max-height:500px)]:text-[8px] font-bold tracking-wider uppercase text-[#94A3B8] shrink-0">
-                MASTER I/O
-              </span>
-              <span className="text-[11px] [@media(max-height:500px)]:text-[9px] font-bold text-slate-100 truncate">
-                · {activeScene.name}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => onUpdateMasterIo({ inputGateEnabled: !activeScene.masterIo.inputGateEnabled })}
-                className={`px-2.5 [@media(max-height:500px)]:px-1.5 py-0.5 rounded font-mono-tech text-[9.5px] [@media(max-height:500px)]:text-[8px] font-bold cursor-pointer border transition-all whitespace-nowrap shrink-0 ${
-                  activeScene.masterIo.inputGateEnabled
-                    ? 'bg-white text-[#0E1318] border-white hover:bg-slate-200'
-                    : 'bg-[#1A2028] border-slate-700 text-slate-400 hover:bg-[#283242] hover:border-white hover:text-white'
-                }`}
-              >
-                GATE {activeScene.masterIo.inputGateEnabled ? 'ON' : 'OFF'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onUpdateMasterIo({ inputEqEnabled: !activeScene.masterIo.inputEqEnabled })}
-                className={`px-2.5 [@media(max-height:500px)]:px-1.5 py-0.5 rounded font-mono-tech text-[9.5px] [@media(max-height:500px)]:text-[8px] font-bold cursor-pointer border transition-all whitespace-nowrap shrink-0 ${
-                  activeScene.masterIo.inputEqEnabled
-                    ? 'bg-white text-[#0E1318] border-white hover:bg-slate-200'
-                    : 'bg-[#1A2028] border-slate-700 text-slate-400 hover:bg-[#283242] hover:border-white hover:text-white'
-                }`}
-              >
-                EQ {activeScene.masterIo.inputEqEnabled ? 'ON' : 'OFF'}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-6 gap-2 [@media(max-height:500px)]:gap-1 items-center justify-items-center">
-            <AmpKnob
-              label="IN GAIN"
-              value={activeScene.masterIo.inputGainDb}
-              min={-24}
-              max={24}
-              step={0.5}
-              unit="dB"
-              size={knobSize}
-              onChange={(v) => onUpdateMasterIo({ inputGainDb: v })}
-            />
-            <AmpKnob
-              label={strings.isEn ? 'LOW' : 'GRAVE'}
-              value={activeScene.masterIo.lowDb}
-              min={-12}
-              max={12}
-              step={0.5}
-              unit="dB"
-              size={knobSize}
-              accentColor="#FFFFFF"
-              dimmed={!activeScene.masterIo.inputEqEnabled}
-              onChange={(v) => onUpdateMasterIo({ lowDb: v })}
-            />
-            <AmpKnob
-              label={strings.isEn ? 'MID' : 'MÉDIO'}
-              value={activeScene.masterIo.midDb}
-              min={-12}
-              max={12}
-              step={0.5}
-              unit="dB"
-              size={knobSize}
-              accentColor="#FFFFFF"
-              dimmed={!activeScene.masterIo.inputEqEnabled}
-              onChange={(v) => onUpdateMasterIo({ midDb: v })}
-            />
-            <AmpKnob
-              label={strings.isEn ? 'HIGH' : 'AGUDO'}
-              value={activeScene.masterIo.highDb}
-              min={-12}
-              max={12}
-              step={0.5}
-              unit="dB"
-              size={knobSize}
-              accentColor="#FFFFFF"
-              dimmed={!activeScene.masterIo.inputEqEnabled}
-              onChange={(v) => onUpdateMasterIo({ highDb: v })}
-            />
-            <AmpKnob
-              label="OUT GAIN"
-              value={activeScene.masterIo.outputGainDb}
-              min={-24}
-              max={24}
-              step={0.5}
-              unit="dB"
-              size={knobSize}
-              accentColor="#E2E8F0"
-              onChange={(v) => onUpdateMasterIo({ outputGainDb: v })}
-            />
-            {activeScene.masterIo.inputGateEnabled ? (
-              <AmpKnob
-                label="GATE THR"
-                value={activeScene.masterIo.inputGateThresholdDb}
-                min={-80}
-                max={-20}
-                step={1}
-                unit="dB"
-                decimals={0}
-                size={knobSize}
-                accentColor="#FFFFFF"
-                onChange={(v) => onUpdateMasterIo({ inputGateThresholdDb: v })}
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => onUpdateMasterIo({ inputGateEnabled: true })}
-                className={`${
-                  isCompactHeight ? 'w-[50px] h-[48px]' : 'w-[68px] h-[68px]'
-                } rounded-lg border border-dashed border-slate-600 bg-[#1A2028] flex flex-col items-center justify-center gap-0.5 cursor-pointer hover:bg-[#283242] hover:border-white transition-all`}
-                title={strings.isEn ? 'Enable Input Noise Gate' : 'Ativar Noise Gate na entrada'}
-              >
-                <Shield className="w-3.5 h-3.5 [@media(max-height:500px)]:w-3 [@media(max-height:500px)]:h-3 text-slate-400" />
-                <span className="font-mono-tech text-[8.5px] font-bold text-slate-300 leading-none">GATE</span>
-                <span className="font-mono-tech text-[7.5px] text-slate-500 leading-none">OFF</span>
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={onToggleTuner}
+            aria-label={strings.chromaticTuner}
+            aria-pressed={tunerOpen}
+            className={`h-[88px] [@media(max-height:500px)]:h-[58px] rounded-lg border flex flex-col sm:flex-row items-center justify-center gap-2 [@media(max-height:500px)]:gap-1.5 cursor-pointer transition-all ${
+              tunerOpen
+                ? 'bg-white text-[#0E1318] border-white'
+                : 'bg-[#1A2028] border-slate-700 text-slate-200 hover:bg-[#283242] hover:border-white hover:text-white'
+            }`}
+          >
+            <TunerIcon size={isCompactHeight ? 20 : 28} color="currentColor" />
+            <span className="font-mono-tech text-xs [@media(max-height:500px)]:text-[10px] font-bold">
+              {strings.chromaticTuner}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onToggleMetronome}
+            aria-label={strings.metronome}
+            aria-pressed={metronomeOpen}
+            className={`h-[88px] [@media(max-height:500px)]:h-[58px] rounded-lg border flex flex-col sm:flex-row items-center justify-center gap-2 [@media(max-height:500px)]:gap-1.5 cursor-pointer transition-all ${
+              metronomeOpen
+                ? 'bg-white text-[#0E1318] border-white'
+                : 'bg-[#1A2028] border-slate-700 text-slate-200 hover:bg-[#283242] hover:border-white hover:text-white'
+            }`}
+          >
+            <MetronomeIcon size={isCompactHeight ? 20 : 28} color="currentColor" />
+            <span className="font-mono-tech text-xs [@media(max-height:500px)]:text-[10px] font-bold">
+              {strings.metronome}
+            </span>
+          </button>
         </div>
       </div>
 

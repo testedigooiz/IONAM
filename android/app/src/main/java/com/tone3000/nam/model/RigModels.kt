@@ -130,6 +130,7 @@ data class SlotState(
     val namVariantLabel: String? = null,
     val slimmableSize: Float = 1.0f,
     val cabSpeakerLayout: CabSpeakerLayout? = null,
+    val stagePosition: StageCellCoord? = null,
     val dspParams: DspEffectsState = DspEffectsState()
 ) {
     val isOccupied: Boolean get() = (namFilePath != null && namFilePath.isNotBlank()) || dspKind != null
@@ -151,6 +152,11 @@ data class SlotState(
         KnobIndex.MASTER_LVL -> copy(masterLevelDb = valueDb)
     }
 }
+
+data class StageCellCoord(
+    val lane: Int,
+    val col: Int
+)
 
 data class MasterIoState(
     val inputGainDb: Float = 0.0f,
@@ -253,7 +259,8 @@ data class SubSceneState(
     val id: String = "A", // "A", "B", "C"
     val routingOrder: List<Int> = emptyList(),
     val slots: List<SlotState> = emptyList(),
-    val chainNodes: List<ChainNode> = emptyList()
+    val chainNodes: List<ChainNode> = emptyList(),
+    val addAnchor: StageCellCoord? = null
 )
 
 data class RigScene(
@@ -266,6 +273,7 @@ data class RigScene(
     val dspEffects: DspEffectsState = DspEffectsState(),
     val activeSubScene: String = "A",
     val subScenes: Map<String, SubSceneState> = emptyMap(),
+    val addAnchor: StageCellCoord? = null,
     val isDirty: Boolean = false
 ) {
     fun getEffectiveSubScenes(): Map<String, SubSceneState> {
@@ -273,7 +281,8 @@ data class RigScene(
             id = activeSubScene,
             routingOrder = routingOrder,
             slots = slots,
-            chainNodes = chainNodes
+            chainNodes = chainNodes,
+            addAnchor = addAnchor
         )
         val map = subScenes.toMutableMap()
         listOf("A", "B", "C").forEach { subId ->
@@ -383,6 +392,11 @@ enum class AppChannelMode(val label: String) {
     BETA_LAB("BETA LAB")
 }
 
+enum class AudioInputSourceMode {
+    TEST_RIFF,
+    MIC
+}
+
 enum class AppLanguage(val label: String) {
     SYSTEM("SYSTEM"),
     PT_BR("PT-BR"),
@@ -411,7 +425,7 @@ enum class OutputRouteMode(val label: String) {
 }
 
 data class RouteTarget(
-    val deviceId: Int,       // > 0 quando disponível; -1 quando indisponível
+    val deviceId: Int,       // ID Android positivo; fontes virtuais não têm ID de dispositivo
     val isAvailable: Boolean,
     val displayName: String,
     val isHighLatencyBt: Boolean = false
@@ -446,6 +460,7 @@ data class RigUiState(
     val safeStartInStandby: Boolean = true,
     val inputRoute: InputRouteMode = InputRouteMode.AUTO,
     val outputRoute: OutputRouteMode = OutputRouteMode.AUTO,
+    val audioInputSourceMode: AudioInputSourceMode = AudioInputSourceMode.TEST_RIFF,
     val activeInputDeviceLabel: String = "Mic Interno • 48kHz",
     val activeOutputDeviceLabel: String = "Alto-falante • 48kHz",
     val activeInputRouteTarget: RouteTarget = RouteTarget(16, true, "Mic Interno • 48kHz"),
@@ -456,6 +471,7 @@ data class RigUiState(
     val engineRunning: Boolean = false,
     val tunerActive: Boolean = false,
     val tunerMonitorClean: Boolean = false,
+    val masterIo: MasterIoState = MasterIoState(),
     val activeScene: RigScene = RigScene(name = "Studio Clean"),
     val savedScenes: List<RigScene> = emptyList(),
     val selectedSlotOverlayIndex: Int? = null,

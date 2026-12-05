@@ -210,6 +210,10 @@ void setAudioRouteTargets(int32_t inputDeviceId, bool inputAvailable,
     globalAudioHost().setAudioRouteTargets(inputDeviceId, inputAvailable, outputDeviceId, outputAvailable);
 }
 
+void setTestRiffEnabled(bool enabled) {
+    globalAudioHost().setTestRiffEnabled(enabled);
+}
+
 void audioHostResetXRuns() {
     globalAudioHost().resetXRuns();
 }

@@ -19,8 +19,7 @@ import {
 export const RAIL_SLOTS_PER_PAGE = 6;
 
 export type CenasInspectTarget =
-  | { kind: 'input' }
-  | { kind: 'output' }
+  | { kind: 'mixer' }
   | { kind: 'slot'; slotIndex: number };
 
 export type RailCell =

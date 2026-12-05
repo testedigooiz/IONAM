@@ -137,6 +137,7 @@ object NativeRigBridge {
         outputDeviceId: Int,
         outputAvailable: Boolean
     )
+    external fun setTestRiffEnabled(enabled: Boolean)
     external fun resetXRuns()
 
     external fun getTelemetry(outValues: FloatArray): Boolean

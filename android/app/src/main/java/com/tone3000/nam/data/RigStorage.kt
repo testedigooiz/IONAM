@@ -22,6 +22,7 @@ import com.tone3000.nam.model.RigScene
 import com.tone3000.nam.model.SlotBypassState
 import com.tone3000.nam.model.SlotModuleType
 import com.tone3000.nam.model.SlotState
+import com.tone3000.nam.model.StageCellCoord
 import com.tone3000.nam.model.SubSceneState
 import com.tone3000.nam.model.WhammyMode
 import com.tone3000.nam.model.WhammyParams
@@ -888,6 +889,12 @@ class RigStorage(private val context: Context) {
         put("namVariantLabel", slot.namVariantLabel ?: JSONObject.NULL)
         put("slimmableSize", slot.slimmableSize.toDouble())
         put("cabSpeakerLayout", slot.cabSpeakerLayout?.name ?: JSONObject.NULL)
+        put("stagePosition", slot.stagePosition?.let { pos ->
+            JSONObject().apply {
+                put("lane", pos.lane)
+                put("col", pos.col)
+            }
+        } ?: JSONObject.NULL)
         put("dspParams", serializeDspEffects(slot.dspParams))
     }
 
@@ -926,6 +933,12 @@ class RigStorage(private val context: Context) {
             namVariantLabel = s.optString("namVariantLabel").takeIf { it.isNotBlank() && it != "null" },
             slimmableSize = s.optDouble("slimmableSize", 1.0).toFloat(),
             cabSpeakerLayout = CabSpeakerLayout.fromName(s.optString("cabSpeakerLayout", "").takeIf { it.isNotBlank() && it != "null" }),
+            stagePosition = s.optJSONObject("stagePosition")?.let { pos ->
+                StageCellCoord(
+                    lane = pos.optInt("lane", -1),
+                    col = pos.optInt("col", -1)
+                ).takeIf { it.lane in 0..2 && it.col >= 0 }
+            },
             dspParams = resolvedSlotDsp
         )
     }
@@ -933,6 +946,7 @@ class RigStorage(private val context: Context) {
     private fun serializeScene(scene: RigScene): JSONObject = JSONObject().apply {
         put("id", scene.id)
         put("name", scene.name)
+        put("addAnchor", serializeStageCoord(scene.addAnchor))
         put("masterIo", JSONObject().apply {
             put("inputGainDb", scene.masterIo.inputGainDb.toDouble())
             put("outputGainDb", scene.masterIo.outputGainDb.toDouble())
@@ -969,6 +983,7 @@ class RigStorage(private val context: Context) {
                 val oArr = JSONArray()
                 sub.routingOrder.forEach { oArr.put(it) }
                 put("routingOrder", oArr)
+                put("addAnchor", serializeStageCoord(sub.addAnchor))
             }
             subScenesObj.put(k, subObj)
         }
@@ -1039,7 +1054,8 @@ class RigStorage(private val context: Context) {
                         id = subId,
                         routingOrder = subOrder,
                         slots = subSlots,
-                        chainNodes = parsedChain
+                        chainNodes = parsedChain,
+                        addAnchor = parseStageCoord(sObj, "addAnchor")
                     )
                 }
             }
@@ -1054,7 +1070,24 @@ class RigStorage(private val context: Context) {
             chainNodes = parsedChain,
             dspEffects = dspEffects,
             activeSubScene = activeSubScene,
-            subScenes = subScenesMap
+            subScenes = subScenesMap,
+            addAnchor = parseStageCoord(obj, "addAnchor")
         )
     }
+
+    private fun serializeStageCoord(coord: StageCellCoord?): Any =
+        coord?.let {
+            JSONObject().apply {
+                put("lane", it.lane)
+                put("col", it.col)
+            }
+        } ?: JSONObject.NULL
+
+    private fun parseStageCoord(obj: JSONObject?, key: String): StageCellCoord? =
+        obj?.optJSONObject(key)?.let { coord ->
+            StageCellCoord(
+                lane = coord.optInt("lane", -1),
+                col = coord.optInt("col", -1)
+            ).takeIf { it.lane in 0..2 && it.col >= 0 }
+        }
 }

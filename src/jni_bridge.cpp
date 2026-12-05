@@ -351,6 +351,14 @@ Java_com_tone3000_nam_NativeRigBridge_setAudioRouteTargets(
         static_cast<int32_t>(outputDeviceId), outputAvailable == JNI_TRUE);
 }
 
+JNIEXPORT void JNICALL
+Java_com_tone3000_nam_NativeRigBridge_setTestRiffEnabled(
+    JNIEnv* env, jobject thiz, jboolean enabled) {
+    (void)env;
+    (void)thiz;
+    setTestRiffEnabled(enabled == JNI_TRUE);
+}
+
 // Writes 13 floats:
 // [0] guitarInDbfs, [1] masterOutDbfs,
 // [2..5] stageInDbfs[0..3], [6..9] stageOutDbfs[0..3],

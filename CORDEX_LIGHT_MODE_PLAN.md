@@ -1,10 +1,11 @@
-# CORDEX — Plano específico do modo claro
+# CORDEX — Plano histórico do modo claro
 
-**Data:** 2026-11-24  
-**Escopo:** estender a nova identidade clara a **toda** a aplicação, sem conflito com o modo escuro.  
-**Projeto a modificar:** `C:/Users/Rodrigo/Documents/workbuddyversioncordex` apenas.
+> **Arquivo histórico, não é uma especificação vigente.** O plano abaixo registra uma proposta anterior e não descreve necessariamente a implementação atual. Para o estado do produto e a arquitetura atual, consulte [CURRENT_HANDOFF.md](CURRENT_HANDOFF.md) e o código-fonte.
 
-Este plano complementa `CORDEX_IMPLEMENTATION_HANDOFF.md`. O handoff define o que foi decidido; este documento define **como migrar o app inteiro** sem quebrar o tema escuro validado.
+**Data do plano original:** 2026-11-24
+**Escopo original:** estender a identidade clara à aplicação sem conflito com o modo escuro.
+
+Este plano é mantido apenas como histórico. Suas decisões e tarefas devem ser verificadas contra a implementação atual antes de qualquer reutilização.
 
 ---
 
