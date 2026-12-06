@@ -23,8 +23,13 @@ void RigEngine::prepare(float sampleRate, int32_t maxBlockSize) {
     workBuffer_.assign(static_cast<size_t>(maxBlockSize_), 0.0f);
     dryBypassBuffer_.assign(static_cast<size_t>(maxBlockSize_), 0.0f);
     namOutBuffer_.assign(static_cast<size_t>(maxBlockSize_), 0.0f);
-    tunerRingBuffer_.assign(4096u, 0.0f);
-    tunerWritePos_.store(0u, std::memory_order_relaxed);
+    scopeWritePos_ = 0;
+    scopeDecimationCounter_ = 0;
+    scopePublishedWritePos_.store(0u, std::memory_order_relaxed);
+    for (int32_t i = 0; i < SCOPE_SAMPLE_COUNT; ++i) {
+        scopeInput_[i].store(0.0f, std::memory_order_relaxed);
+        scopeOutput_[i].store(0.0f, std::memory_order_relaxed);
+    }
 
     chorus_.prepare(sampleRate_);
     delay_.prepare(sampleRate_);
@@ -65,16 +70,6 @@ void RigEngine::processBlock(const float* input, float* output, int32_t numFrame
             return;
         }
 
-        const size_t ringSize = tunerRingBuffer_.size();
-        if (ringSize > 0) {
-            uint32_t wp = tunerWritePos_.load(std::memory_order_relaxed);
-            for (int32_t i = 0; i < frames; ++i) {
-                tunerRingBuffer_[wp] = input[i];
-                wp = static_cast<uint32_t>((static_cast<size_t>(wp) + 1u) % ringSize);
-            }
-            tunerWritePos_.store(wp, std::memory_order_release);
-        }
-
         telemetry_.guitarInDbfs.store(measurePeakDbfs(input, frames), std::memory_order_relaxed);
         for (int32_t i = 0; i < MAX_SLOTS; ++i) {
             telemetry_.stageInDbfs[i].store(SILENCE_DBFS, std::memory_order_relaxed);
@@ -92,6 +87,7 @@ void RigEngine::processBlock(const float* input, float* output, int32_t numFrame
                 std::memset(output + frames, 0, static_cast<size_t>(numFrames - frames) * sizeof(float));
             }
             telemetry_.masterOutDbfs.store(measurePeakDbfs(output, frames), std::memory_order_relaxed);
+            recordScopeSamples(input, output, frames);
         } else {
             std::memset(output, 0, static_cast<size_t>(numFrames) * sizeof(float));
             telemetry_.masterOutDbfs.store(SILENCE_DBFS, std::memory_order_relaxed);
@@ -177,6 +173,39 @@ void RigEngine::processBlock(const float* input, float* output, int32_t numFrame
     }
 
     telemetry_.masterOutDbfs.store(measurePeakDbfs(output, frames), std::memory_order_relaxed);
+    recordScopeSamples(input, output, frames);
+}
+
+void RigEngine::recordScopeSamples(
+    const float* input, const float* output, int32_t numFrames) noexcept {
+    if (!input || !output || numFrames <= 0) return;
+
+    for (int32_t i = 0; i < numFrames; ++i) {
+        if (++scopeDecimationCounter_ < 4u) continue;
+        scopeDecimationCounter_ = 0;
+        scopeInput_[scopeWritePos_].store(input[i], std::memory_order_relaxed);
+        scopeOutput_[scopeWritePos_].store(output[i], std::memory_order_relaxed);
+        scopeWritePos_ = (scopeWritePos_ + 1u) % SCOPE_SAMPLE_COUNT;
+    }
+    scopePublishedWritePos_.store(scopeWritePos_, std::memory_order_release);
+}
+
+void RigEngine::readScopeSamples(float* input, float* output, int32_t count) const noexcept {
+    if (!input || !output || count <= 0) return;
+    const int32_t samples = std::min(count, SCOPE_SAMPLE_COUNT);
+    const uint32_t writePos = scopePublishedWritePos_.load(std::memory_order_acquire);
+    const uint32_t start = (writePos + SCOPE_SAMPLE_COUNT - static_cast<uint32_t>(samples)) %
+        SCOPE_SAMPLE_COUNT;
+
+    for (int32_t i = 0; i < samples; ++i) {
+        const uint32_t index = (start + static_cast<uint32_t>(i)) % SCOPE_SAMPLE_COUNT;
+        input[i] = scopeInput_[index].load(std::memory_order_relaxed);
+        output[i] = scopeOutput_[index].load(std::memory_order_relaxed);
+    }
+    for (int32_t i = samples; i < count; ++i) {
+        input[i] = 0.0f;
+        output[i] = 0.0f;
+    }
 }
 
 void RigEngine::processSingleSlot(int32_t slotIndex, float* buffer, int32_t numFrames) noexcept {

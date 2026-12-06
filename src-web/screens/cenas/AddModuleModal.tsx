@@ -48,7 +48,7 @@ export const AddModuleModal: React.FC<AddModuleModalProps> = ({
       if (selectedCategory === CenasCategory.HEAD) return item.category === NamCategory.CABECOTES;
       if (selectedCategory === CenasCategory.CAB_IR)
         return item.category === NamCategory.GABINETES || item.category === NamCategory.IR;
-      if (selectedCategory === CenasCategory.AMP || selectedCategory === CenasCategory.RIG)
+      if (selectedCategory === CenasCategory.AMP)
         return item.category === NamCategory.AMPS_COMPLETOS;
       return true;
     });
@@ -151,10 +151,33 @@ export const AddModuleModal: React.FC<AddModuleModalProps> = ({
                       <div className="font-mono-tech text-[9.5px] font-bold" style={{ color: style.textColor }}>
                         {style.label}
                       </div>
+                      {style.descriptionEn && style.descriptionPt && (
+                        <div className="mt-1 text-[9px] leading-tight font-medium" style={{ color: style.textColor }}>
+                          {strings.isEn ? style.descriptionEn : style.descriptionPt}
+                        </div>
+                      )}
                     </div>
                   </button>
                 );
               })}
+            </div>
+          ) : selectedCategory === CenasCategory.DIGITAL_CHAOS ? (
+            <div
+              className="min-h-28 rounded-xl border-[1.5px] p-4 flex flex-col items-center justify-center text-center gap-2"
+              style={{
+                backgroundColor: CENAS_CATEGORY_STYLES[selectedCategory].fillColor,
+                borderColor: CENAS_CATEGORY_STYLES[selectedCategory].accentColor,
+                color: CENAS_CATEGORY_STYLES[selectedCategory].textColor,
+              }}
+            >
+              <span className="font-mono-tech text-[10px] font-bold text-violet-300">
+                {strings.isEn ? 'COMING SOON' : 'EM BREVE'}
+              </span>
+              <p className="text-sm font-semibold">
+                {strings.isEn
+                  ? CENAS_CATEGORY_STYLES[selectedCategory].descriptionEn
+                  : CENAS_CATEGORY_STYLES[selectedCategory].descriptionPt}
+              </p>
             </div>
           ) : selectedCategory === CenasCategory.DSP ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">

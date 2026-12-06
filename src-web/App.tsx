@@ -111,6 +111,7 @@ export const App: React.FC = () => {
   );
 
   const strings = useMemo(() => resolveCordexStrings(prefs.language), [prefs.language]);
+  const readWaveform = useCallback(() => rigEngine.getWaveformSnapshot(), []);
 
   const showToast = useCallback((msg: string) => {
     setStatusMessage(msg);
@@ -1110,6 +1111,7 @@ export const App: React.FC = () => {
                 inputRoute={prefs.inputRoute}
                 outputRoute={prefs.outputRoute}
                 telemetry={telemetry}
+                readWaveform={readWaveform}
                 tunerOpen={tunerOpen}
                 metronomeOpen={metronomeOpen}
                 onToggleEngine={handleToggleEngine}

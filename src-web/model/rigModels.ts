@@ -45,11 +45,11 @@ export const NAM_CATEGORY_META: Record<
   { label: string; labelEn: string; shortBadge: string; isAssignable: boolean }
 > = {
   [NamCategory.TODOS]: { label: 'Todos', labelEn: 'All', shortBadge: 'TODOS', isAssignable: false },
-  [NamCategory.PEDAIS]: { label: 'Pedais', labelEn: 'Pedals', shortBadge: 'PEDAL', isAssignable: true },
-  [NamCategory.CABECOTES]: { label: 'Cabeçotes', labelEn: 'Heads', shortBadge: 'HEAD', isAssignable: true },
-  [NamCategory.GABINETES]: { label: 'Gabinetes', labelEn: 'Cabs', shortBadge: 'CAB', isAssignable: true },
+  [NamCategory.PEDAIS]: { label: 'Pedal', labelEn: 'Pedal', shortBadge: 'PEDAL', isAssignable: true },
+  [NamCategory.CABECOTES]: { label: 'Cabeçote', labelEn: 'Amp Head', shortBadge: 'HEAD', isAssignable: true },
+  [NamCategory.GABINETES]: { label: 'Gabinete', labelEn: 'Cabinet', shortBadge: 'CAB', isAssignable: true },
   [NamCategory.IR]: { label: 'IR', labelEn: 'IR', shortBadge: 'IR', isAssignable: true },
-  [NamCategory.AMPS_COMPLETOS]: { label: 'Amps Full', labelEn: 'Full Amps', shortBadge: 'FULL RIG', isAssignable: true },
+  [NamCategory.AMPS_COMPLETOS]: { label: 'Amp + Caixa', labelEn: 'Amp + Cab', shortBadge: 'AMP + CAB', isAssignable: true },
   [NamCategory.DSP]: { label: 'DSP', labelEn: 'DSP', shortBadge: 'DSP', isAssignable: false },
   [NamCategory.IMPORTADOS]: { label: 'Importados', labelEn: 'Imported', shortBadge: 'IMPORT', isAssignable: false },
 };
@@ -263,7 +263,7 @@ export const GEAR_TYPE_META: Record<GearType, GearTypeMeta> = {
     kind: 'pedal',
   },
   [GearType.AMP_COMBO]: {
-    label: 'Amp Combo',
+    label: 'Amp + Cab',
     faceplate: '#B8C0C8',
     ink: '#0D1117',
     accentBorder: '#DCE3EA',
@@ -701,7 +701,7 @@ export enum CenasCategory {
   AMP = 'AMP',
   HEAD = 'HEAD',
   CAB_IR = 'CAB_IR',
-  RIG = 'RIG',
+  DIGITAL_CHAOS = 'DIGITAL_CHAOS',
   DSP = 'DSP',
 }
 
@@ -710,6 +710,8 @@ export interface CenasCategoryStyle {
   label: string;
   displayNamePt: string;
   displayNameEn: string;
+  descriptionPt?: string;
+  descriptionEn?: string;
   accentColor: string;
   fillColor: string;
   textColor: string;
@@ -721,8 +723,8 @@ export const CENAS_CATEGORY_STYLES: Record<CenasCategory, CenasCategoryStyle> = 
   [CenasCategory.PEDAL]: {
     id: CenasCategory.PEDAL,
     label: 'PEDAL',
-    displayNamePt: 'Pedais',
-    displayNameEn: 'Pedals',
+    displayNamePt: 'Pedal',
+    displayNameEn: 'Pedal',
     accentColor: '#4ADE80',
     fillColor: '#1E6F3A',
     textColor: '#FFFFFF',
@@ -731,9 +733,9 @@ export const CENAS_CATEGORY_STYLES: Record<CenasCategory, CenasCategoryStyle> = 
   },
   [CenasCategory.AMP]: {
     id: CenasCategory.AMP,
-    label: 'AMP',
-    displayNamePt: 'Amps Combo',
-    displayNameEn: 'Combo Amps',
+    label: 'AMP + CAB',
+    displayNamePt: 'Amp + Caixa',
+    displayNameEn: 'Amp + Cab',
     accentColor: '#DCE3EA',
     fillColor: '#B8C0C8',
     textColor: '#0D1117',
@@ -743,8 +745,8 @@ export const CENAS_CATEGORY_STYLES: Record<CenasCategory, CenasCategoryStyle> = 
   [CenasCategory.HEAD]: {
     id: CenasCategory.HEAD,
     label: 'HEAD',
-    displayNamePt: 'Cabeçotes',
-    displayNameEn: 'Heads',
+    displayNamePt: 'Cabeçote',
+    displayNameEn: 'Amp Head',
     accentColor: '#F2CA63',
     fillColor: '#C29838',
     textColor: '#12100B',
@@ -754,24 +756,26 @@ export const CENAS_CATEGORY_STYLES: Record<CenasCategory, CenasCategoryStyle> = 
   [CenasCategory.CAB_IR]: {
     id: CenasCategory.CAB_IR,
     label: 'CAB IR',
-    displayNamePt: 'Gabinetes / IR',
-    displayNameEn: 'Cabinets / IR',
+    displayNamePt: 'Gabinete / IR',
+    displayNameEn: 'Cabinet / IR',
     accentColor: '#C48B5C',
     fillColor: '#4E2C1A',
     textColor: '#FAF5EF',
     chassisBg: '#4E2C1A',
     chassisGradientEnd: '#2E1A10',
   },
-  [CenasCategory.RIG]: {
-    id: CenasCategory.RIG,
-    label: 'RIG',
-    displayNamePt: 'Rigs Completos',
-    displayNameEn: 'Full Rigs',
-    accentColor: '#CBD5E1',
-    fillColor: '#475569',
+  [CenasCategory.DIGITAL_CHAOS]: {
+    id: CenasCategory.DIGITAL_CHAOS,
+    label: 'DIGITAL',
+    displayNamePt: 'Digital Chaos',
+    displayNameEn: 'Digital Chaos',
+    descriptionPt: 'Futuros plugins CLAP e outros sons digitais',
+    descriptionEn: 'Future CLAP plug-ins and other digital sounds',
+    accentColor: '#A78BFA',
+    fillColor: '#40315F',
     textColor: '#FFFFFF',
-    chassisBg: '#475569',
-    chassisGradientEnd: '#334155',
+    chassisBg: '#40315F',
+    chassisGradientEnd: '#2C2144',
   },
   [CenasCategory.DSP]: {
     id: CenasCategory.DSP,
@@ -801,8 +805,9 @@ export function getCategoryControls(cat: CenasCategory): CenasCategoryControls {
       return { hasPreGain: false, hasToneStack: false, hasNoiseGate: false, hasMasterLevel: true };
     case CenasCategory.HEAD:
     case CenasCategory.AMP:
-    case CenasCategory.RIG:
       return { hasPreGain: true, hasToneStack: true, hasNoiseGate: true, hasMasterLevel: true };
+    case CenasCategory.DIGITAL_CHAOS:
+      return { hasPreGain: false, hasToneStack: false, hasNoiseGate: false, hasMasterLevel: false };
     case CenasCategory.DSP:
       return { hasPreGain: false, hasToneStack: false, hasNoiseGate: false, hasMasterLevel: false };
   }
@@ -1041,7 +1046,7 @@ export function resolveCenasCategoryFromAsset(item: NamAssetItem): CenasCategory
   if (t.includes('combo') || t.includes('twin')) return CenasCategory.AMP;
   if (t.includes('head') || t.includes('cabeçote') || t.includes('plexi') || t.includes('5150')) return CenasCategory.HEAD;
   if (t.includes('cab') || t.includes('ir') || t.includes('4x12') || t.includes('v30')) return CenasCategory.CAB_IR;
-  if (t.includes('rig')) return CenasCategory.RIG;
+  if (t.includes('rig')) return CenasCategory.AMP;
   return CenasCategory.HEAD;
 }
 
@@ -1068,7 +1073,7 @@ export function resolveCenasCategory(slot: SlotState, acervoItems: NamAssetItem[
   if (t.includes('combo') || t.includes('twin')) return CenasCategory.AMP;
   if (t.includes('head') || t.includes('cabeçote') || t.includes('plexi') || t.includes('5150')) return CenasCategory.HEAD;
   if (t.includes('cab') || t.includes('ir') || t.includes('4x12') || t.includes('v30')) return CenasCategory.CAB_IR;
-  if (t.includes('rig')) return CenasCategory.RIG;
+  if (t.includes('rig')) return CenasCategory.AMP;
   return CenasCategory.HEAD;
 }
 

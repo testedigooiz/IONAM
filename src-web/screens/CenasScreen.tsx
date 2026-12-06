@@ -83,8 +83,9 @@ const mapCenasToNamCategory = (cat: CenasCategory | null): NamCategory => {
     case CenasCategory.CAB_IR:
       return NamCategory.IR;
     case CenasCategory.AMP:
-    case CenasCategory.RIG:
       return NamCategory.AMPS_COMPLETOS;
+    case CenasCategory.DIGITAL_CHAOS:
+      return NamCategory.IMPORTADOS;
     default:
       return NamCategory.CABECOTES;
   }

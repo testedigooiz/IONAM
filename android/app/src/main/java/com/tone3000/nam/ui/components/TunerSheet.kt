@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +85,8 @@ fun TunerSheet(
     var referenceA4 by remember { mutableFloatStateOf(440.0f) }
     var transposeSemitones by remember { mutableIntStateOf(0) } // 0 = Std, -1 = Eb, -2 = D, -3 = Db, -4 = C
     var reading by remember { mutableStateOf(TunerReading()) }
+    val currentReferenceA4 = rememberUpdatedState(referenceA4)
+    val currentTransposeSemitones = rememberUpdatedState(transposeSemitones)
 
     val hasMicPermission = remember(context) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -95,7 +98,7 @@ fun TunerSheet(
     }
 
     // Capture starts when the tuner opens and remains limited to the active tuner session.
-    LaunchedEffect(tunerActive, hasMicPermission, referenceA4, transposeSemitones) {
+    LaunchedEffect(tunerActive, hasMicPermission) {
         if (!tunerActive || !hasMicPermission) {
             reading = TunerReading()
             return@LaunchedEffect
@@ -129,8 +132,9 @@ fun TunerSheet(
             val pcm = ShortArray(hopSize)
             val ringBuf = FloatArray(analysisSize)
             val cleanBuf = FloatArray(analysisSize)
-            val yinBuf = FloatArray(analysisSize / 2)
-            val freqWindow = ArrayDeque<Float>(7)
+            val yinSamples = FloatArray(analysisSize / 2)
+            val yinBuf = FloatArray(yinSamples.size / 2)
+            val freqWindow = ArrayDeque<Float>(5)
 
             var lockedMidi: Int? = null
             var candidateMidi: Int? = null
@@ -239,19 +243,24 @@ fun TunerSheet(
                         cleanBuf[i] = lpState
                     }
 
-                    // Dual-window YIN pitch detector (short window for treble G3/B3/E4, full window for bass E2/A2/D3)
-                    val rawHz = estimatePitchYin(cleanBuf, analysisSize, sampleRate, yinBuf)
+                    for (i in yinSamples.indices) {
+                        yinSamples[i] = (cleanBuf[i * 2] + cleanBuf[i * 2 + 1]) * 0.5f
+                    }
+
+                    // Keep the 85 ms window while halving detector work.
+                    val rawHz = estimatePitchYin(yinSamples, yinSamples.size, sampleRate / 2, yinBuf)
                     if (rawHz !in 55.0f..1100.0f) {
                         continue
                     }
 
-                    // 7-sample median filter eliminates single-frame jitter & harmonic spikes
-                    if (freqWindow.size >= 7) freqWindow.removeFirst()
+                    if (freqWindow.size >= 5) freqWindow.removeFirst()
                     freqWindow.addLast(rawHz)
                     val sortedFreqs = freqWindow.sorted()
                     val medianHz = sortedFreqs[sortedFreqs.size / 2]
 
-                    val midiFloat = 69.0 + 12.0 * log2((medianHz / referenceA4).toDouble()) - transposeSemitones
+                    val a4ReferenceHz = currentReferenceA4.value
+                    val transposition = currentTransposeSemitones.value
+                    val midiFloat = 69.0 + 12.0 * log2((medianHz / a4ReferenceHz).toDouble()) - transposition
                     val nearestMidi = midiFloat.roundToInt()
 
                     // Note lock with ±65 cent hysteresis + 3 consecutive frames to switch note
@@ -282,15 +291,15 @@ fun TunerSheet(
                     if (smoothedHz <= 0.0f || abs(medianHz - smoothedHz) / smoothedHz > 0.08f) {
                         smoothedHz = medianHz
                     } else {
-                        val rawMidi = 69.0 + 12.0 * log2((medianHz / referenceA4).toDouble()) - transposeSemitones
+                        val rawMidi = 69.0 + 12.0 * log2((medianHz / a4ReferenceHz).toDouble()) - transposition
                         val rawCentsNow = ((rawMidi - activeMidi) * 100.0).toFloat()
-                        val alpha = if (abs(rawCentsNow - smoothedCents) > 6.0f) 0.28f else 0.10f
+                        val alpha = if (abs(rawCentsNow - smoothedCents) > 6.0f) 0.40f else 0.18f
                         smoothedHz = smoothedHz * (1.0f - alpha) + medianHz * alpha
                     }
 
-                    val smoothedMidiFloat = 69.0 + 12.0 * log2((smoothedHz / referenceA4).toDouble()) - transposeSemitones
+                    val smoothedMidiFloat = 69.0 + 12.0 * log2((smoothedHz / a4ReferenceHz).toDouble()) - transposition
                     val targetCents = ((smoothedMidiFloat - activeMidi) * 100.0).toFloat().coerceIn(-50.0f, 50.0f)
-                    val centsAlpha = if (abs(targetCents - smoothedCents) > 6.0f) 0.30f else 0.12f
+                    val centsAlpha = if (abs(targetCents - smoothedCents) > 6.0f) 0.45f else 0.20f
                     smoothedCents = smoothedCents * (1.0f - centsAlpha) + targetCents * centsAlpha
                     val displayCents = if (abs(smoothedCents) < 0.4f) 0.0f else smoothedCents
 
@@ -610,9 +619,9 @@ fun TunerSheet(
 
 /**
  * Dual-window YIN pitch estimator (de Cheveigné & Kawahara 2002) using CMNDF:
- * - Uses the most recent 1024-sample window for treble lags (tau < 280, > 171 Hz: G3/B3/E4+)
- *   so fast treble string decay doesn't inflate d(tau).
- * - Uses full 2048-sample window for bass lags (tau >= 280, <= 171 Hz: E2/A2/D3).
+ * - Uses the most recent quarter-window for treble lags (above 171 Hz) so fast treble decay
+ *   doesn't inflate d(tau).
+ * - Uses the full half-window for bass lags down to E2.
  * - Parabolic interpolation gives sub-cent precision across the entire fretboard (55..1100 Hz).
  */
 private fun estimatePitchYin(
@@ -622,20 +631,22 @@ private fun estimatePitchYin(
     yinBuf: FloatArray
 ): Float {
     val halfLen = (length / 2).coerceAtMost(yinBuf.size)
-    val minTau = (sampleRate / 1100).coerceAtLeast(24) // ~43 @ 48 kHz
-    val maxTau = (sampleRate / 55).coerceAtMost(halfLen - 2) // ~872 @ 48 kHz
+    val minTau = (sampleRate / 1100).coerceAtLeast(2)
+    val maxTau = (sampleRate / 55).coerceAtMost(halfLen - 2)
     if (maxTau <= minTau) return 0.0f
 
     // 1. Difference function d(tau) on most recent samples (skipping initial HPF settle samples)
-    val trebleStart = (length - 1024 - 280).coerceAtLeast(256)
+    val trebleWindow = (length / 4).coerceAtLeast(128)
+    val trebleMaxTau = (sampleRate / 171).coerceAtLeast(2)
+    val trebleStart = (length - trebleWindow - trebleMaxTau).coerceAtLeast(128)
     val bassStart = (length - halfLen - maxTau).coerceAtLeast(256)
     val bassWindow = (length - maxTau - bassStart).coerceIn(512, halfLen)
 
     yinBuf[0] = 1.0f
     var runningSum = 0.0
     for (tau in 1..maxTau) {
-        val win = if (tau < 280) 1024 else bassWindow
-        val start = if (tau < 280) trebleStart else bassStart
+        val win = if (tau < trebleMaxTau) trebleWindow else bassWindow
+        val start = if (tau < trebleMaxTau) trebleStart else bassStart
         var diffSum = 0.0
         for (j in 0 until win) {
             val delta = samples[start + j] - samples[start + j + tau]

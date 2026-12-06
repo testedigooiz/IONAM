@@ -16,7 +16,7 @@ export interface CordexStrings {
   emptySlotTitle: string;
   emptySlotHint: string;
   selectTypeStep: string;
-  fullRigs: string;
+  ampCab: string;
   swapLabel: string;
   removeLabel: string;
   folderLabel: string;
@@ -59,7 +59,7 @@ export function resolveCordexStrings(language: AppLanguage): CordexStrings {
       emptySlotTitle: 'Empty Chain',
       emptySlotHint: 'Tap + Add to insert a module',
       selectTypeStep: '1/3 SELECT TYPE',
-      fullRigs: 'Full Rigs',
+      ampCab: 'Amp + Cab',
       swapLabel: 'SWAP',
       removeLabel: 'REMOVE',
       folderLabel: 'Folder',
@@ -92,7 +92,7 @@ export function resolveCordexStrings(language: AppLanguage): CordexStrings {
     emptySlotTitle: 'Cadeia Vazia',
     emptySlotHint: 'Toque em + Adicionar para montar',
     selectTypeStep: '1/3 ESCOLHER TIPO',
-    fullRigs: 'Rigs Completos',
+    ampCab: 'Amp + Caixa',
     swapLabel: 'TROCAR',
     removeLabel: 'REMOVER',
     folderLabel: 'Diretório',

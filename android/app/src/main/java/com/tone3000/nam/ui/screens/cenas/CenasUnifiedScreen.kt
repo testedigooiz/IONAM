@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -263,83 +264,104 @@ fun CenasUnifiedScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                CenasInspectorPanel(
-                    tokens = tokens,
-                    isEn = isEn,
-                    inspectTarget = inspectTarget,
-                    showTemplatesPicker = showTemplatesPicker,
-                    selectedSlot = safeSelectedSlot,
-                    selectedOrderIndex = selectedOrderIndex,
-                    orderedCount = orderedSlots.size,
-                    masterIo = uiState.masterIo,
-                    telemetry = telemetry,
-                    engineRunning = uiState.engineRunning,
-                    acervoItems = uiState.acervoItems,
-                    siblingVariants = siblingVariants,
-                    currentVarIdx = currentVarIdx,
-                    currentVarItem = currentVarItem,
-                    dspEffects = safeSelectedSlot?.dspParams ?: uiState.activeScene.dspEffects,
-                    dspCallbacks = dspCallbacks,
-                    onCloseTemplates = { showTemplatesPicker = false },
-                    onCloseInspector = {
-                        inspectTarget = null
-                        showInspectorPanel = false
-                        showTemplatesPicker = false
-                    },
-                    onApplyTemplate = { templateId ->
-                        val tplSlots = resolveTemplateSlots(templateId, uiState.acervoItems)
-                        if (tplSlots.isNotEmpty()) {
-                            onApplyTemplateSlots(tplSlots, templateId.titlePt)
-                            showTemplatesPicker = false
-                            showInspectorPanel = false
-                            inspectTarget = CenasInspectTarget.SlotNode(0)
-                        }
-                    },
-                    onUpdateMasterIo = onUpdateMasterIo,
-                    onOpenAddAtSlot = { slotIdx ->
-                        addTargetSlotIndex = slotIdx
-                        showInspectorPanel = false
-                        showTemplatesPicker = false
-                        showAddSheet = true
-                    },
-                    onMoveLeft = {
-                        if (selectedOrderIndex > 0) {
-                            onMoveChainModule(selectedOrderIndex, selectedOrderIndex - 1)
-                            inspectTarget = orderedSlots.getOrNull(selectedOrderIndex - 1)
-                                ?.let { CenasInspectTarget.SlotNode(it.slotIndex) }
-                        }
-                    },
-                    onMoveRight = {
-                        if (selectedOrderIndex >= 0 && selectedOrderIndex < orderedSlots.lastIndex) {
-                            onMoveChainModule(selectedOrderIndex, selectedOrderIndex + 1)
-                            inspectTarget = orderedSlots.getOrNull(selectedOrderIndex + 1)
-                                ?.let { CenasInspectTarget.SlotNode(it.slotIndex) }
-                        }
-                    },
-                    onSwapModule = { slotIdx ->
-                        addTargetSlotIndex = slotIdx
-                        showInspectorPanel = false
-                        showAddSheet = true
-                    },
-                    onRemoveModule = {
-                        if (selectedOrderIndex >= 0) {
-                            onRemoveChainModule(selectedOrderIndex)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
                             inspectTarget = null
                             showInspectorPanel = false
+                            showTemplatesPicker = false
                         }
-                    },
-                    onToggleSlotBypass = onToggleSlotBypass,
-                    onToggleSlotEq = onToggleSlotEq,
-                    onUpdateSlotKnob = onUpdateSlotKnob,
-                    onUpdateSlotGate = onUpdateSlotGate,
-                    onHotSwapSlotVariant = onHotSwapSlotVariant,
-                    onToggleFavorite = onToggleFavorite,
-                    onOpenVariantPicker = { showVariantPicker = true },
+                )
+                Box(
                     modifier = Modifier
                         .fillMaxWidth(0.82f)
                         .heightIn(max = 250.dp)
                         .padding(bottom = 12.dp)
-                )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                ) {
+                    CenasInspectorPanel(
+                        tokens = tokens,
+                        isEn = isEn,
+                        inspectTarget = inspectTarget,
+                        showTemplatesPicker = showTemplatesPicker,
+                        selectedSlot = safeSelectedSlot,
+                        selectedOrderIndex = selectedOrderIndex,
+                        orderedCount = orderedSlots.size,
+                        masterIo = uiState.masterIo,
+                        telemetry = telemetry,
+                        engineRunning = uiState.engineRunning,
+                        acervoItems = uiState.acervoItems,
+                        siblingVariants = siblingVariants,
+                        currentVarIdx = currentVarIdx,
+                        currentVarItem = currentVarItem,
+                        dspEffects = safeSelectedSlot?.dspParams ?: uiState.activeScene.dspEffects,
+                        dspCallbacks = dspCallbacks,
+                        onCloseTemplates = { showTemplatesPicker = false },
+                        onCloseInspector = {
+                            inspectTarget = null
+                            showInspectorPanel = false
+                            showTemplatesPicker = false
+                        },
+                        onApplyTemplate = { templateId ->
+                            val tplSlots = resolveTemplateSlots(templateId, uiState.acervoItems)
+                            if (tplSlots.isNotEmpty()) {
+                                onApplyTemplateSlots(tplSlots, templateId.titlePt)
+                                showTemplatesPicker = false
+                                showInspectorPanel = false
+                                inspectTarget = CenasInspectTarget.SlotNode(0)
+                            }
+                        },
+                        onUpdateMasterIo = onUpdateMasterIo,
+                        onOpenAddAtSlot = { slotIdx ->
+                            addTargetSlotIndex = slotIdx
+                            showInspectorPanel = false
+                            showTemplatesPicker = false
+                            showAddSheet = true
+                        },
+                        onMoveLeft = {
+                            if (selectedOrderIndex > 0) {
+                                onMoveChainModule(selectedOrderIndex, selectedOrderIndex - 1)
+                                inspectTarget = orderedSlots.getOrNull(selectedOrderIndex - 1)
+                                    ?.let { CenasInspectTarget.SlotNode(it.slotIndex) }
+                            }
+                        },
+                        onMoveRight = {
+                            if (selectedOrderIndex >= 0 && selectedOrderIndex < orderedSlots.lastIndex) {
+                                onMoveChainModule(selectedOrderIndex, selectedOrderIndex + 1)
+                                inspectTarget = orderedSlots.getOrNull(selectedOrderIndex + 1)
+                                    ?.let { CenasInspectTarget.SlotNode(it.slotIndex) }
+                            }
+                        },
+                        onSwapModule = { slotIdx ->
+                            addTargetSlotIndex = slotIdx
+                            showInspectorPanel = false
+                            showAddSheet = true
+                        },
+                        onRemoveModule = {
+                            if (selectedOrderIndex >= 0) {
+                                onRemoveChainModule(selectedOrderIndex)
+                                inspectTarget = null
+                                showInspectorPanel = false
+                            }
+                        },
+                        onToggleSlotBypass = onToggleSlotBypass,
+                        onToggleSlotEq = onToggleSlotEq,
+                        onUpdateSlotKnob = onUpdateSlotKnob,
+                        onUpdateSlotGate = onUpdateSlotGate,
+                        onHotSwapSlotVariant = onHotSwapSlotVariant,
+                        onToggleFavorite = onToggleFavorite,
+                        onOpenVariantPicker = { showVariantPicker = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }
@@ -348,6 +370,7 @@ fun CenasUnifiedScreen(
         AddModuleBottomSheet(
             tokens = tokens,
             activeCount = addTargetSlotIndex,
+            isEn = isEn,
             acervoItems = uiState.acervoItems,
             onDismiss = { showAddSheet = false },
             onRequestImport = { safLauncher.launch(arrayOf("*/*")) },

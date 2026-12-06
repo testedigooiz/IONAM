@@ -20,12 +20,25 @@ export const CenasNavIcon: React.FC<IconProps> = ({ color = 'currentColor', size
 
 export const StompBoxIcon: React.FC<IconProps> = ({ color = 'currentColor', size = 20, className }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className}>
-    <rect x="5" y="2.5" width="14" height="19" rx="2.5" stroke={color} strokeWidth="1.7" />
-    <circle cx="8.5" cy="7" r="1.4" stroke={color} strokeWidth="1.4" />
-    <circle cx="15.5" cy="7" r="1.4" stroke={color} strokeWidth="1.4" />
-    <circle cx="12" cy="10.2" r="0.9" fill={color} />
-    <rect x="7.2" y="13.5" width="9.6" height="5.5" rx="1.2" stroke={color} strokeWidth="1.4" />
-    <circle cx="12" cy="16.25" r="1.2" fill={color} />
+    <rect x="4.8" y="1" width="14.4" height="22" rx="2.2" stroke={color} strokeWidth="1.6" />
+    <rect x="1.2" y="11.3" width="3.6" height="2.4" rx="1.2" stroke={color} strokeWidth="1.1" />
+    <rect x="19.2" y="11.3" width="3.6" height="2.4" rx="1.2" stroke={color} strokeWidth="1.1" />
+    <circle cx="2" cy="12.5" r="0.6" stroke={color} strokeWidth="0.8" />
+    <circle cx="22" cy="12.5" r="0.6" stroke={color} strokeWidth="0.8" />
+    {[
+      { x: 8.4, y: 6.5 },
+      { x: 15.6, y: 6.5 },
+      { x: 12, y: 10 },
+    ].map(({ x, y }) => (
+      <g key={x}>
+        <circle cx={x} cy={y} r="1.3" stroke={color} strokeWidth="1" />
+        <line x1={x} y1={y} x2={x + 0.5} y2={y - 0.7} stroke={color} strokeWidth="0.9" strokeLinecap="round" />
+      </g>
+    ))}
+    <circle cx="7.2" cy="16.6" r="0.6" fill={color} />
+    <circle cx="7.2" cy="18.5" r="0.6" fill={color} />
+    <circle cx="12" cy="17.5" r="1.8" stroke={color} strokeWidth="1.3" />
+    <circle cx="12" cy="17.5" r="1" stroke={color} strokeWidth="0.9" />
   </svg>
 );
 

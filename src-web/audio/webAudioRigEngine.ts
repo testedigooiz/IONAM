@@ -88,6 +88,13 @@ function computeRmsDbfs(analyser: AnalyserNode, tempBuf: Float32Array<ArrayBuffe
   return Math.max(SILENCE_DBFS, Math.min(0, db));
 }
 
+export interface WebAudioWaveformSnapshot {
+  input: Float32Array<ArrayBuffer>;
+  output: Float32Array<ArrayBuffer>;
+}
+
+const SCOPE_SAMPLE_COUNT = 128;
+
 interface SlotNodePack {
   input: GainNode;
   output: GainNode;
@@ -120,6 +127,8 @@ export class WebAudioRigEngine {
   private inputPostAnalyser: AnalyserNode | null = null;
   private masterOutAnalyser: AnalyserNode | null = null;
   private tempBuf: Float32Array<ArrayBuffer> = new Float32Array(new ArrayBuffer(512 * 4));
+  private scopeInputBuf = new Float32Array(new ArrayBuffer(512 * 4));
+  private scopeOutputBuf = new Float32Array(new ArrayBuffer(512 * 4));
 
   private slotPacks: SlotNodePack[] = [];
   private decodedIrCache = new Map<string, AudioBuffer>();
@@ -228,6 +237,24 @@ export class WebAudioRigEngine {
 
   isRunning(): boolean {
     return this.running;
+  }
+
+  getWaveformSnapshot(): WebAudioWaveformSnapshot {
+    const input = new Float32Array(new ArrayBuffer(SCOPE_SAMPLE_COUNT * 4));
+    const output = new Float32Array(new ArrayBuffer(SCOPE_SAMPLE_COUNT * 4));
+    if (!this.running || !this.guitarInAnalyser || !this.masterOutAnalyser) {
+      return { input, output };
+    }
+
+    this.guitarInAnalyser.getFloatTimeDomainData(this.scopeInputBuf);
+    this.masterOutAnalyser.getFloatTimeDomainData(this.scopeOutputBuf);
+    const stride = this.scopeInputBuf.length / SCOPE_SAMPLE_COUNT;
+    for (let i = 0; i < SCOPE_SAMPLE_COUNT; i++) {
+      const sampleIndex = Math.floor(i * stride);
+      input[i] = this.scopeInputBuf[sampleIndex];
+      output[i] = this.scopeOutputBuf[sampleIndex];
+    }
+    return { input, output };
   }
 
   setEcoMode(enabled: boolean): void {
@@ -809,34 +836,54 @@ export function detectPitchYin(
   semitoneTranspose: number
 ): TunerDetection {
   const n = buffer.length;
+  if (n === 0) {
+    return { frequencyHz: null, noteName: '--', octave: null, cents: 0, rmsDb: -96 };
+  }
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += buffer[i];
+  mean /= n;
   let sumSq = 0;
-  for (let i = 0; i < n; i++) sumSq += buffer[i] * buffer[i];
+  for (let i = 0; i < n; i++) {
+    const centered = buffer[i] - mean;
+    sumSq += centered * centered;
+  }
   const rms = Math.sqrt(sumSq / n);
   const rmsDb = rms > 1e-6 ? 20 * Math.log10(rms) : -96;
-  if (rms < 0.004) {
+  if (rms < 0.002) {
     return { frequencyHz: null, noteName: '--', octave: null, cents: 0, rmsDb };
   }
 
   const half = Math.floor(n / 2);
   const minTau = Math.max(2, Math.floor(sampleRate / 1100));
-  const maxTau = Math.min(half - 1, Math.floor(sampleRate / 55));
+  const maxTau = Math.min(half - 2, Math.floor(sampleRate / 55));
+  if (maxTau <= minTau) {
+    return { frequencyHz: null, noteName: '--', octave: null, cents: 0, rmsDb };
+  }
 
+  const trebleWindow = Math.max(128, Math.floor(n / 4));
+  const trebleMaxTau = Math.max(2, Math.floor(sampleRate / 171));
+  const trebleStart = Math.max(128, n - trebleWindow - trebleMaxTau);
+  const bassStart = Math.max(128, n - half - maxTau);
+  const bassWindow = Math.max(256, Math.min(half, n - maxTau - bassStart));
   const yin = new Float32Array(maxTau + 1);
   yin[0] = 1;
   let runningSum = 0;
 
   for (let tau = 1; tau <= maxTau; tau++) {
+    const windowSize = tau < trebleMaxTau ? trebleWindow : bassWindow;
+    const start = tau < trebleMaxTau ? trebleStart : bassStart;
     let diff = 0;
-    for (let j = 0; j < half; j++) {
-      const d = buffer[j] - buffer[j + tau];
+    for (let j = 0; j < windowSize; j++) {
+      const d = buffer[start + j] - buffer[start + j + tau];
       diff += d * d;
     }
-    runningSum += diff;
-    yin[tau] = runningSum > 0 ? (diff * tau) / runningSum : 1;
+    const normalizedDiff = diff / windowSize;
+    runningSum += normalizedDiff;
+    yin[tau] = runningSum > 0 ? (normalizedDiff * tau) / runningSum : 1;
   }
 
   let tauEstimate = -1;
-  const threshold = 0.16;
+  const threshold = 0.15;
   for (let tau = minTau; tau < maxTau; tau++) {
     if (yin[tau] < threshold) {
       while (tau + 1 < maxTau && yin[tau + 1] < yin[tau]) {
@@ -848,6 +895,15 @@ export function detectPitchYin(
   }
 
   if (tauEstimate === -1) {
+    let minimum = 0.28;
+    for (let tau = minTau; tau <= maxTau; tau++) {
+      if (yin[tau] < minimum) {
+        minimum = yin[tau];
+        tauEstimate = tau;
+      }
+    }
+  }
+  if (tauEstimate <= minTau || tauEstimate >= maxTau) {
     return { frequencyHz: null, noteName: '--', octave: null, cents: 0, rmsDb };
   }
 
@@ -859,7 +915,7 @@ export function detectPitchYin(
     const s2 = yin[tauEstimate + 1];
     const denom = 2 * (2 * s1 - s2 - s0);
     if (Math.abs(denom) > 1e-6) {
-      betterTau = tauEstimate + (s2 - s0) / denom;
+      betterTau = tauEstimate + Math.max(-0.5, Math.min(0.5, (s2 - s0) / denom));
     }
   }
 

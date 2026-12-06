@@ -5,6 +5,7 @@ import com.tone3000.nam.model.TelemetrySnapshot
 object NativeRigBridge {
     const val SILENCE_DBFS = -96.0f
     const val TELEMETRY_SIZE = 13
+    const val SCOPE_SIZE = 128
 
     private var nativeLoaded = false
 
@@ -141,6 +142,7 @@ object NativeRigBridge {
     external fun resetXRuns()
 
     external fun getTelemetry(outValues: FloatArray): Boolean
+    external fun getScopeSamples(inputValues: FloatArray, outputValues: FloatArray): Boolean
 
     fun readTelemetry(buffer: FloatArray = FloatArray(TELEMETRY_SIZE)): TelemetrySnapshot {
         if (!nativeLoaded || !getTelemetry(buffer)) {

@@ -7,7 +7,6 @@ import {
   HeadAmpIcon,
   OctaverIcon,
   ProCoRatIcon,
-  RigStackIcon,
   StompBoxIcon,
   WhammyIcon,
 } from '../../components/HardwareIcons';
@@ -42,8 +41,8 @@ export const CategoryIcon: React.FC<CategoryIconProps> = ({
       return <HeadAmpIcon size={size} color={color} />;
     case CenasCategory.CAB_IR:
       return <CabSpeaker4x12Icon size={size} color={color} speakerLayout={speakerLayout} />;
-    case CenasCategory.RIG:
-      return <RigStackIcon size={size} color={color} />;
+    case CenasCategory.DIGITAL_CHAOS:
+      return <DspFxIcon size={size} color={color} />;
     case CenasCategory.DSP:
       if (dspKind === DspEffectKind.WHAMMY || gearType === GearType.WHAMMY) {
         return <WhammyIcon size={size} color={color} />;

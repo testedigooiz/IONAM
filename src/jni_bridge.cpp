@@ -396,6 +396,25 @@ Java_com_tone3000_nam_NativeRigBridge_getTelemetry(
     return JNI_TRUE;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_tone3000_nam_NativeRigBridge_getScopeSamples(
+    JNIEnv* env, jobject thiz, jfloatArray inputValues, jfloatArray outputValues) {
+    (void)thiz;
+    if (!env || !inputValues || !outputValues) return JNI_FALSE;
+    constexpr jsize kExpectedLen = tone3000::SCOPE_SAMPLE_COUNT;
+    if (env->GetArrayLength(inputValues) < kExpectedLen ||
+        env->GetArrayLength(outputValues) < kExpectedLen) {
+        return JNI_FALSE;
+    }
+
+    jfloat input[kExpectedLen];
+    jfloat output[kExpectedLen];
+    getEngineScopeSamples(input, output, kExpectedLen);
+    env->SetFloatArrayRegion(inputValues, 0, kExpectedLen, input);
+    env->SetFloatArrayRegion(outputValues, 0, kExpectedLen, output);
+    return JNI_TRUE;
+}
+
 JNIEXPORT void JNICALL
 Java_com_tone3000_nam_NativeRigBridge_resetXRuns(
     JNIEnv* /*env*/,

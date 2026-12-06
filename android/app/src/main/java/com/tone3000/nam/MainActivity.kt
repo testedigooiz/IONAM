@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsState()
             val telemetry by viewModel.telemetry.collectAsState()
+            val waveform by viewModel.waveform.collectAsState()
 
             BackHandler(enabled = uiState.currentTab != AppTab.INICIO && uiState.selectedSlotOverlayIndex == null) {
                 viewModel.selectTab(AppTab.INICIO)
@@ -647,6 +648,7 @@ class MainActivity : ComponentActivity() {
                                             AppTab.INICIO -> InicioScreen(
                                                 uiState = uiState,
                                                 telemetry = telemetry,
+                                                waveform = waveform,
                                                 onToggleEngine = viewModel::toggleEngineRunning,
                                                 onCreateNewScene = viewModel::createNewScene,
                                                 onOpenAcervo = { viewModel.selectTab(AppTab.ACERVO) },

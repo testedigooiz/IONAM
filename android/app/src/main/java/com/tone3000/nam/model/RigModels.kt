@@ -31,22 +31,22 @@ enum class KnobIndex(val index: Int, val label: String) {
 
 enum class NamCategory(val label: String, val shortBadge: String, val isAssignable: Boolean = true) {
     TODOS("Todos", "TODOS", isAssignable = false),
-    PEDAIS("Pedais", "PEDAL"),
-    CABECOTES("Cabeçotes", "HEAD"),
-    GABINETES("Gabinetes", "CAB"),
+    PEDAIS("Pedal", "PEDAL"),
+    CABECOTES("Cabeçote", "HEAD"),
+    GABINETES("Gabinete", "CAB"),
     IR("IR", "IR"),
-    AMPS_COMPLETOS("Amps Full", "FULL RIG"),
+    AMPS_COMPLETOS("Amp + Caixa", "AMP + CAB"),
     DSP("DSP", "DSP", isAssignable = false),
     IMPORTADOS("Importados", "IMPORT", isAssignable = false);
 
     fun displayLabel(isEn: Boolean): String = if (isEn) {
         when (this) {
             TODOS -> "All"
-            PEDAIS -> "Pedals"
-            CABECOTES -> "Heads"
-            GABINETES -> "Cabs"
+            PEDAIS -> "Pedal"
+            CABECOTES -> "Amp Head"
+            GABINETES -> "Cabinet"
             IR -> "IR"
-            AMPS_COMPLETOS -> "Full Amps"
+            AMPS_COMPLETOS -> "Amp + Cab"
             DSP -> "DSP"
             IMPORTADOS -> "Imported"
         }
@@ -316,7 +316,7 @@ enum class GearType(
     CHORUS("Chorus", 0xFF0D7490, 0xFFFFFFFF, "pedal", 0xFF22D3EE),
     WHAMMY("Whammy Pitch", 0xFF4338CA, 0xFFFFFFFF, "pedal", 0xFF818CF8),
     OCTAVER("Octaver YIN", 0xFF0D9488, 0xFFFFFFFF, "pedal", 0xFF5EEAD4),
-    AMP_COMBO("Amp Combo", 0xFFB8C0C8, 0xFF0D1117, "amp", 0xFFDCE3EA),
+    AMP_COMBO("Amp + Cab", 0xFFB8C0C8, 0xFF0D1117, "amp", 0xFFDCE3EA),
     AMP_HEAD("Amp Head", 0xFFC29838, 0xFF12100B, "amp", 0xFFF2CA63),
     CABINET("Cabinet", 0xFF4E2C1A, 0xFFFAF5EF, "cab", 0xFFC48B5C),
     HIGH_GAIN("Amp Head", 0xFFC29838, 0xFF12100B, "amp", 0xFFF2CA63);
@@ -364,6 +364,18 @@ data class NamAssetGroup(
     val category: NamCategory,
     val variants: List<NamAssetItem>
 )
+
+data class AudioWaveformSnapshot(
+    val input: FloatArray,
+    val output: FloatArray
+) {
+    companion object {
+        fun silence() = AudioWaveformSnapshot(
+            input = FloatArray(128),
+            output = FloatArray(128)
+        )
+    }
+}
 
 data class TelemetrySnapshot(
     val guitarInDbfs: Float,

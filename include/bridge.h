@@ -87,6 +87,7 @@ bool loadSlotNamModelFromFile(int32_t slotIdx, const char* filePath, double samp
 void setSlotNamModel(int32_t slotIdx, tone3000::INamModel* newModel);
 
 void getEngineTelemetry(Tone3000TelemetrySnapshot* outSnapshot);
+void getEngineScopeSamples(float* input, float* output, int32_t count);
 void setPreferredAudioDevices(int32_t inputDeviceId, int32_t outputDeviceId);
 void setAudioRouteTargets(int32_t inputDeviceId, bool inputAvailable,
                           int32_t outputDeviceId, bool outputAvailable);

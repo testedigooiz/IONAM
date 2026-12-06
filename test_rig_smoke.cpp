@@ -261,6 +261,19 @@ int main() {
     require(snap.guitarInDbfs > -13.0f && snap.guitarInDbfs < -11.5f, "Bridge guitarInDbfs mismatch");
     require(snap.masterOutDbfs > -7.0f && snap.masterOutDbfs < -5.5f, "Bridge masterOutDbfs mismatch");
 
+    float scopeInput[SCOPE_SAMPLE_COUNT]{};
+    float scopeOutput[SCOPE_SAMPLE_COUNT]{};
+    getEngineScopeSamples(scopeInput, scopeOutput, SCOPE_SAMPLE_COUNT);
+    bool foundScopeSample = false;
+    for (int32_t i = 0; i < SCOPE_SAMPLE_COUNT; ++i) {
+        if (std::fabs(scopeInput[i] - 0.25f) < 1e-4f &&
+            std::fabs(scopeOutput[i] - 0.5f) < 1e-4f) {
+            foundScopeSample = true;
+            break;
+        }
+    }
+    require(foundScopeSample, "Bridge scope must expose paired input and processed output samples");
+
     setSlotNamModel(0, nullptr);
     engineSetRunning(false);
     engineProcessBlock(input.data(), output.data(), kBlockSize);

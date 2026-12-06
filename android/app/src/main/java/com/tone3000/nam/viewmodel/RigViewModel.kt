@@ -17,6 +17,7 @@ import com.tone3000.nam.data.RigStorage
 import com.tone3000.nam.model.AppChannelMode
 import com.tone3000.nam.model.AppLanguage
 import com.tone3000.nam.model.AppTab
+import com.tone3000.nam.model.AudioWaveformSnapshot
 import com.tone3000.nam.model.AudioInputSourceMode
 import com.tone3000.nam.model.ChainNode
 import com.tone3000.nam.model.ChorusParams
@@ -73,12 +74,17 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
 
     private val storage = RigStorage(application)
     private val telemetryScratch = FloatArray(NativeRigBridge.TELEMETRY_SIZE)
+    private val scopeInputScratch = FloatArray(NativeRigBridge.SCOPE_SIZE)
+    private val scopeOutputScratch = FloatArray(NativeRigBridge.SCOPE_SIZE)
 
     private val _uiState = MutableStateFlow(RigUiState())
     val uiState: StateFlow<RigUiState> = _uiState.asStateFlow()
 
     private val _telemetry = MutableStateFlow(TelemetrySnapshot.silence())
     val telemetry: StateFlow<TelemetrySnapshot> = _telemetry.asStateFlow()
+
+    private val _waveform = MutableStateFlow(AudioWaveformSnapshot.silence())
+    val waveform: StateFlow<AudioWaveformSnapshot> = _waveform.asStateFlow()
 
     private var wasEngineRunningBeforeTuner: Boolean = false
     private val audioManager: AudioManager? =
@@ -186,6 +192,7 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
     private fun startTelemetryPolling() {
         viewModelScope.launch {
             var highLoadTicks = 0
+            var scopeWasRunning = false
             while (isActive) {
                 val state = _uiState.value
                 val shouldPoll = (state.engineRunning || state.tunerActive) && NativeRigBridge.isNativeAvailable()
@@ -195,6 +202,21 @@ class RigViewModel(application: Application) : AndroidViewModel(application) {
                     TelemetrySnapshot.silence()
                 }
                 _telemetry.value = snap
+
+                if (state.engineRunning && NativeRigBridge.isNativeAvailable()) {
+                    if (NativeRigBridge.getScopeSamples(scopeInputScratch, scopeOutputScratch)) {
+                        _waveform.value = AudioWaveformSnapshot(
+                            input = scopeInputScratch.copyOf(),
+                            output = scopeOutputScratch.copyOf()
+                        )
+                    } else {
+                        _waveform.value = AudioWaveformSnapshot.silence()
+                    }
+                    scopeWasRunning = true
+                } else if (scopeWasRunning) {
+                    _waveform.value = AudioWaveformSnapshot.silence()
+                    scopeWasRunning = false
+                }
 
                 // Optional auto-eco protection: if DSP load stays > 80% for ~0.5s, drop slimmable to Lite (0.5f)
                 if (state.engineRunning && state.autoEcoProtection && !state.ecoModeEnabled && snap.dspLoadPercent > 80.0f) {

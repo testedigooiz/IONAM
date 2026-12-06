@@ -233,4 +233,8 @@ void getEngineTelemetry(Tone3000TelemetrySnapshot* outSnapshot) {
     outSnapshot->xRunCount = t.xRunCount.load(std::memory_order_relaxed);
 }
 
+void getEngineScopeSamples(float* input, float* output, int32_t count) {
+    globalEngine().readScopeSamples(input, output, count);
+}
+
 } // extern "C"

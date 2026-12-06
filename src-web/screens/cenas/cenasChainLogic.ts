@@ -588,8 +588,8 @@ export function summarizeSubScene(
             return 'Amp';
           case CenasCategory.CAB_IR:
             return 'Cab';
-          case CenasCategory.RIG:
-            return 'Rig';
+          case CenasCategory.DIGITAL_CHAOS:
+            return 'Digital';
           case CenasCategory.DSP:
             return s.dspKind ?? 'DSP';
         }

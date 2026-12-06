@@ -55,6 +55,7 @@ private const val PICKER_PAGE_SIZE = 6
 fun AddModuleBottomSheet(
     tokens: CenasPaletteTokens,
     activeCount: Int,
+    isEn: Boolean,
     acervoItems: List<NamAssetItem>,
     onDismiss: () -> Unit,
     onRequestImport: () -> Unit,
@@ -152,7 +153,7 @@ fun AddModuleBottomSheet(
                     CenasCategory.AMP,
                     CenasCategory.HEAD,
                     CenasCategory.CAB_IR,
-                    CenasCategory.RIG,
+                    CenasCategory.DIGITAL_CHAOS,
                     CenasCategory.DSP
                 )
 
@@ -178,7 +179,7 @@ fun AddModuleBottomSheet(
                                         CenasCategory.HEAD -> GearType.AMP_HEAD
                                         CenasCategory.CAB_IR -> GearType.CABINET
                                         CenasCategory.PEDAL -> GearType.OVERDRIVE
-                                        CenasCategory.RIG -> GearType.UNKNOWN
+                                        CenasCategory.DIGITAL_CHAOS -> GearType.UNKNOWN
                                         CenasCategory.DSP -> GearType.REVERB
                                     }
                                     val countLabel = when (cat) {
@@ -186,14 +187,14 @@ fun AddModuleBottomSheet(
                                         CenasCategory.AMP -> "${acervoItems.count { it.category == NamCategory.AMPS_COMPLETOS }} PACKS"
                                         CenasCategory.HEAD -> "${acervoItems.count { it.category == NamCategory.CABECOTES }} PACKS"
                                         CenasCategory.CAB_IR -> "${acervoItems.count { it.category == NamCategory.GABINETES || it.category == NamCategory.IR }} IRs"
-                                        CenasCategory.RIG -> "${acervoItems.count { it.category == NamCategory.AMPS_COMPLETOS }} PACKS"
+                                        CenasCategory.DIGITAL_CHAOS -> if (isEn) "FUTURE" else "FUTURO"
                                         CenasCategory.DSP -> "${DspModuleRegistry.all.size} FX"
                                     }
 
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(74.dp)
+                                            .height(if (cat.descriptionPt == null) 74.dp else 92.dp)
                                             .clip(RoundedCornerShape(10.dp))
                                             .background(style.fillColor)
                                             .drawBehind { drawHardwareSurfaceStripes(catGearType) }
@@ -243,13 +244,23 @@ fun AddModuleBottomSheet(
                                             }
                                         }
                                         Text(
-                                            text = cat.displayNamePt,
+                                            text = if (isEn) cat.displayNameEn else cat.displayNamePt,
                                             color = style.textColor,
                                             fontSize = 13.5.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             maxLines = 1,
                                             softWrap = false
                                         )
+                                        cat.descriptionPt?.let {
+                                            Text(
+                                                text = if (isEn) cat.descriptionEn.orEmpty() else it,
+                                                color = style.textColor.copy(alpha = 0.88f),
+                                                fontSize = 9.sp,
+                                                maxLines = 2,
+                                                lineHeight = 11.sp,
+                                                softWrap = true
+                                            )
+                                        }
                                     }
                                 } else {
                                     Spacer(modifier = Modifier.weight(1f))
@@ -290,7 +301,7 @@ fun AddModuleBottomSheet(
                     }
 
                     Text(
-                        text = currentCat.displayNamePt.uppercase(Locale.ROOT),
+                        text = (if (isEn) currentCat.displayNameEn else currentCat.displayNamePt).uppercase(Locale.ROOT),
                         color = currentStyle.accentColor,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
@@ -343,7 +354,38 @@ fun AddModuleBottomSheet(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (currentCat == CenasCategory.DSP) {
+                    if (currentCat == CenasCategory.DIGITAL_CHAOS) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(currentStyle.fillColor)
+                                .border(1.5.dp, currentStyle.accentColor, RoundedCornerShape(10.dp))
+                                .padding(14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = if (isEn) "COMING SOON" else "EM BREVE",
+                                    color = currentStyle.accentColor,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                                Text(
+                                    text = if (isEn) {
+                                        currentCat.descriptionEn.orEmpty()
+                                    } else {
+                                        currentCat.descriptionPt.orEmpty()
+                                    },
+                                    color = currentStyle.textColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    } else if (currentCat == CenasCategory.DSP) {
                         val dspModules = DspModuleRegistry.all.filter {
                             filterQuery.isBlank() ||
                                 it.titlePt.contains(filterQuery, ignoreCase = true) ||
@@ -391,7 +433,7 @@ fun AddModuleBottomSheet(
                                 CenasCategory.AMP -> item.category == NamCategory.AMPS_COMPLETOS
                                 CenasCategory.HEAD -> item.category == NamCategory.CABECOTES
                                 CenasCategory.CAB_IR -> item.category == NamCategory.GABINETES || item.category == NamCategory.IR
-                                CenasCategory.RIG -> item.category == NamCategory.AMPS_COMPLETOS
+                                CenasCategory.DIGITAL_CHAOS -> false
                                 else -> true
                             }
                         }

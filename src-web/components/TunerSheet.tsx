@@ -19,6 +19,7 @@ const TRANSPOSITIONS = [
 ];
 
 const CALIBRATIONS = [432, 440, 442];
+const NOTE_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 export const TunerSheet: React.FC<TunerSheetProps> = ({
   isOpen,
@@ -41,7 +42,9 @@ export const TunerSheet: React.FC<TunerSheetProps> = ({
 
   const ctxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
+  const frequencyHistoryRef = useRef<number[]>([]);
+  const smoothedFrequencyRef = useRef(0);
   const a4RefVal = useRef(a4Ref);
   const transposeRef = useRef(transpose);
 
@@ -68,23 +71,60 @@ export const TunerSheet: React.FC<TunerSheetProps> = ({
         }
         streamRef.current = stream;
         const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        const ctx = new AudioCtx();
+        const ctx = new AudioCtx({ latencyHint: 'interactive' });
         ctxRef.current = ctx;
+        await ctx.resume();
         const source = ctx.createMediaStreamSource(stream);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = Math.min(5000, ctx.sampleRate * 0.2);
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 4096;
-        source.connect(analyser);
+        source.connect(filter);
+        filter.connect(analyser);
         setMicActive(true);
 
         const buffer = new Float32Array(analyser.fftSize);
+        const decimatedBuffer = new Float32Array(buffer.length / 2);
         const loop = () => {
           if (cancelled) return;
           analyser.getFloatTimeDomainData(buffer);
-          const result = detectPitchYin(buffer, ctx.sampleRate, a4RefVal.current, transposeRef.current);
-          setDetection(result);
-          rafRef.current = requestAnimationFrame(loop);
+          for (let i = 0; i < decimatedBuffer.length; i++) {
+            decimatedBuffer[i] = (buffer[i * 2] + buffer[i * 2 + 1]) * 0.5;
+          }
+          const result = detectPitchYin(
+            decimatedBuffer,
+            ctx.sampleRate / 2,
+            a4RefVal.current,
+            transposeRef.current
+          );
+          if (result.frequencyHz === null || result.octave === null) {
+            frequencyHistoryRef.current = [];
+            smoothedFrequencyRef.current = 0;
+            setDetection(result);
+          } else {
+            const history = frequencyHistoryRef.current;
+            history.push(result.frequencyHz);
+            if (history.length > 5) history.shift();
+            const sorted = [...history].sort((a, b) => a - b);
+            const medianHz = sorted[Math.floor(sorted.length / 2)];
+            const previousHz = smoothedFrequencyRef.current;
+            const smoothedHz =
+              previousHz <= 0 || Math.abs(medianHz - previousHz) / previousHz > 0.08
+                ? medianHz
+                : previousHz + (medianHz - previousHz) * 0.3;
+            smoothedFrequencyRef.current = smoothedHz;
+            const noteMidi = (result.octave + 1) * 12 + NOTE_NAMES.indexOf(result.noteName);
+            const midiExact = 69 + 12 * Math.log2(smoothedHz / a4RefVal.current) - transposeRef.current;
+            setDetection({
+              ...result,
+              frequencyHz: smoothedHz,
+              cents: Math.round((midiExact - noteMidi) * 100),
+            });
+          }
         };
-        rafRef.current = requestAnimationFrame(loop);
+        timerRef.current = window.setInterval(loop, 33);
+        loop();
       } catch {
         setMicActive(false);
         setMicError(
@@ -99,7 +139,12 @@ export const TunerSheet: React.FC<TunerSheetProps> = ({
 
     return () => {
       cancelled = true;
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      if (timerRef.current !== null) {
+        window.clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+      frequencyHistoryRef.current = [];
+      smoothedFrequencyRef.current = 0;
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;

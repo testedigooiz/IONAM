@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Info, Mic, Power, Radio, X } from 'lucide-react';
+import { Info, Mic, Play, Power, Radio, X } from 'lucide-react';
 import {
   AudioInputSourceMode,
   InputRouteMode,
@@ -7,9 +7,10 @@ import {
   TelemetrySnapshot,
 } from '../model/rigModels';
 import { CordexStrings } from '../i18n/cordexStrings';
-import { HardwareMeterBar } from '../components/HardwareMeterBar';
+import { SignalWaveformMonitor } from '../components/SignalWaveformMonitor';
 import { MetronomeIcon, TunerIcon, VintageJewelLed } from '../components/HardwareIcons';
 import { useCompactViewportHeight } from '../hooks/useCompactViewportHeight';
+import type { WebAudioWaveformSnapshot } from '../audio/webAudioRigEngine';
 
 interface InicioScreenProps {
   strings: CordexStrings;
@@ -20,6 +21,7 @@ interface InicioScreenProps {
   inputRoute: InputRouteMode;
   outputRoute: OutputRouteMode;
   telemetry: TelemetrySnapshot;
+  readWaveform: () => WebAudioWaveformSnapshot;
   tunerOpen: boolean;
   metronomeOpen: boolean;
   onToggleEngine: () => void;
@@ -39,6 +41,7 @@ export const InicioScreen: React.FC<InicioScreenProps> = ({
   inputRoute,
   outputRoute,
   telemetry,
+  readWaveform,
   tunerOpen,
   metronomeOpen,
   onToggleEngine,
@@ -76,7 +79,7 @@ export const InicioScreen: React.FC<InicioScreenProps> = ({
         <div className="flex-1 min-h-0 grid grid-cols-2 gap-2.5 [@media(max-height:500px)]:gap-1.5">
           {/* Top Left: Standby / Engine Power */}
           <div
-            className={`h-full min-h-0 rounded-xl p-3 [@media(max-height:500px)]:p-2 flex flex-col justify-between gap-2 [@media(max-height:500px)]:gap-1 overflow-hidden ${cardClass}`}
+            className={`h-full min-h-0 rounded-xl p-3 [@media(max-height:500px)]:p-2 flex flex-col gap-2 [@media(max-height:500px)]:gap-1 overflow-hidden ${cardClass}`}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -112,12 +115,16 @@ export const InicioScreen: React.FC<InicioScreenProps> = ({
                   onClick={onToggleEngine}
                   className={`px-2.5 [@media(max-height:500px)]:px-2 py-1.5 [@media(max-height:500px)]:py-0.5 rounded-lg font-mono-tech text-[10.5px] [@media(max-height:500px)]:text-[9.5px] font-bold flex items-center gap-1 cursor-pointer transition-all whitespace-nowrap shrink-0 ${
                     engineRunning
-                      ? 'bg-emerald-500 text-[#0B120E] hover:bg-emerald-400'
+                      ? 'bg-white text-[#0E1318] border border-white'
                       : 'bg-[#323E4B] text-slate-100 border border-[#94A3B8] hover:bg-[#3B4859] hover:border-white hover:text-white'
                   }`}
                 >
-                  <Power className="w-3.5 h-3.5 [@media(max-height:500px)]:w-3 [@media(max-height:500px)]:h-3" />
-                  {engineRunning ? 'LIVE' : 'STANDBY'}
+                  {engineRunning ? (
+                    <Power className="w-3.5 h-3.5 [@media(max-height:500px)]:w-3 [@media(max-height:500px)]:h-3" />
+                  ) : (
+                    <Play className="w-3.5 h-3.5 [@media(max-height:500px)]:w-3 [@media(max-height:500px)]:h-3" />
+                  )}
+                  {engineRunning ? 'STANDBY' : 'PLAY'}
                 </button>
               </div>
             </div>
@@ -150,11 +157,11 @@ export const InicioScreen: React.FC<InicioScreenProps> = ({
               </button>
             </div>
 
-            {/* Live Meters */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <HardwareMeterBar dbfs={telemetry.guitarInDbfs} label="IN" compact />
-              <HardwareMeterBar dbfs={telemetry.masterOutDbfs} label="OUT" compact />
-            </div>
+            <SignalWaveformMonitor
+              engineRunning={engineRunning}
+              isEn={strings.isEn}
+              readWaveform={readWaveform}
+            />
           </div>
 
           {/* Top Right: Audio I/O Routing */}
@@ -166,7 +173,7 @@ export const InicioScreen: React.FC<InicioScreenProps> = ({
             </div>
 
             <div className="flex-1 flex flex-col justify-evenly gap-2 [@media(max-height:500px)]:gap-1 min-h-0">
-              <div className="flex flex-col gap-1.5 [@media(max-height:500px)]:gap-0.5">
+              <div className="flex flex-col gap-2.5 [@media(max-height:500px)]:gap-1.5">
                 <div
                   className={`rounded px-2.5 py-1.5 [@media(max-height:500px)]:py-0.5 flex items-center justify-between text-[10px] [@media(max-height:500px)]:text-[9px] ${oledClass}`}
                 >
@@ -191,7 +198,7 @@ export const InicioScreen: React.FC<InicioScreenProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-col gap-1.5 [@media(max-height:500px)]:gap-0.5">
+              <div className="flex flex-col gap-2.5 [@media(max-height:500px)]:gap-1.5">
                 <div
                   className={`rounded px-2.5 py-1.5 [@media(max-height:500px)]:py-0.5 flex items-center justify-between text-[10px] [@media(max-height:500px)]:text-[9px] ${oledClass}`}
                 >
@@ -221,21 +228,21 @@ export const InicioScreen: React.FC<InicioScreenProps> = ({
 
         {/* Home quick tools in the former Tone Stack area */}
         <div
-          className={`shrink-0 rounded-xl p-2.5 [@media(max-height:500px)]:p-1.5 grid grid-cols-2 gap-2.5 [@media(max-height:500px)]:gap-1.5 ${cardClass}`}
+          className={`shrink-0 rounded-xl p-1.5 grid grid-cols-2 gap-1.5 ${cardClass}`}
         >
           <button
             type="button"
             onClick={onToggleTuner}
             aria-label={strings.chromaticTuner}
             aria-pressed={tunerOpen}
-            className={`h-[88px] [@media(max-height:500px)]:h-[58px] rounded-lg border flex flex-col sm:flex-row items-center justify-center gap-2 [@media(max-height:500px)]:gap-1.5 cursor-pointer transition-all ${
+            className={`h-[40px] rounded-lg border flex flex-row items-center justify-center gap-1.5 cursor-pointer transition-all ${
               tunerOpen
                 ? 'bg-white text-[#0E1318] border-white'
                 : 'bg-[#1A2028] border-slate-700 text-slate-200 hover:bg-[#283242] hover:border-white hover:text-white'
             }`}
           >
-            <TunerIcon size={isCompactHeight ? 20 : 28} color="currentColor" />
-            <span className="font-mono-tech text-xs [@media(max-height:500px)]:text-[10px] font-bold">
+            <TunerIcon size={14} color="currentColor" />
+            <span className="font-mono-tech text-[9.5px] font-bold">
               {strings.chromaticTuner}
             </span>
           </button>
@@ -244,14 +251,14 @@ export const InicioScreen: React.FC<InicioScreenProps> = ({
             onClick={onToggleMetronome}
             aria-label={strings.metronome}
             aria-pressed={metronomeOpen}
-            className={`h-[88px] [@media(max-height:500px)]:h-[58px] rounded-lg border flex flex-col sm:flex-row items-center justify-center gap-2 [@media(max-height:500px)]:gap-1.5 cursor-pointer transition-all ${
+            className={`h-[40px] rounded-lg border flex flex-row items-center justify-center gap-1.5 cursor-pointer transition-all ${
               metronomeOpen
                 ? 'bg-white text-[#0E1318] border-white'
                 : 'bg-[#1A2028] border-slate-700 text-slate-200 hover:bg-[#283242] hover:border-white hover:text-white'
             }`}
           >
-            <MetronomeIcon size={isCompactHeight ? 20 : 28} color="currentColor" />
-            <span className="font-mono-tech text-xs [@media(max-height:500px)]:text-[10px] font-bold">
+            <MetronomeIcon size={14} color="currentColor" />
+            <span className="font-mono-tech text-[9.5px] font-bold">
               {strings.metronome}
             </span>
           </button>

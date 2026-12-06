@@ -403,7 +403,7 @@ fun summarizeSubScene(sub: SubSceneState, acervoItems: List<NamAssetItem>): SubS
             CenasCategory.HEAD -> "Head"
             CenasCategory.AMP -> "Amp"
             CenasCategory.CAB_IR -> "Cab"
-            CenasCategory.RIG -> "Rig"
+            CenasCategory.DIGITAL_CHAOS -> "Digital"
             CenasCategory.DSP -> slot.dspKind?.label ?: "DSP"
         }
     }.distinct()

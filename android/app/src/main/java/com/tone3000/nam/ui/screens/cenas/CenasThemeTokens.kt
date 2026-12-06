@@ -69,12 +69,16 @@ data class CenasCategoryControls(
 enum class CenasCategory(
     val label: String,
     val displayNamePt: String,
+    val displayNameEn: String,
+    val descriptionPt: String? = null,
+    val descriptionEn: String? = null,
     val style: CenasCategoryStyle,
     val controls: CenasCategoryControls
 ) {
     PEDAL(
         label = "PEDAL",
-        displayNamePt = "Pedais",
+        displayNamePt = "Pedal",
+        displayNameEn = "Pedal",
         style = CenasCategoryStyle(
             accentColor = Color(0xFF4ADE80),
             fillColor = Color(0xFF1E6F3A),
@@ -90,8 +94,9 @@ enum class CenasCategory(
         )
     ),
     AMP(
-        label = "AMP",
-        displayNamePt = "Amps Combo",
+        label = "AMP + CAB",
+        displayNamePt = "Amp + Caixa",
+        displayNameEn = "Amp + Cab",
         style = CenasCategoryStyle(
             accentColor = Color(0xFFDCE3EA),
             fillColor = Color(0xFFB8C0C8),
@@ -108,7 +113,8 @@ enum class CenasCategory(
     ),
     HEAD(
         label = "HEAD",
-        displayNamePt = "Cabeçotes",
+        displayNamePt = "Cabeçote",
+        displayNameEn = "Amp Head",
         style = CenasCategoryStyle(
             accentColor = Color(0xFFF2CA63),
             fillColor = Color(0xFFC29838),
@@ -125,7 +131,8 @@ enum class CenasCategory(
     ),
     CAB_IR(
         label = "CAB IR",
-        displayNamePt = "Gabinetes / IR",
+        displayNamePt = "Gabinete / IR",
+        displayNameEn = "Cabinet / IR",
         style = CenasCategoryStyle(
             accentColor = Color(0xFFC48B5C),
             fillColor = Color(0xFF4E2C1A),
@@ -140,26 +147,30 @@ enum class CenasCategory(
             hasMasterLevel = true
         )
     ),
-    RIG(
-        label = "RIG",
-        displayNamePt = "Rigs Completos",
+    DIGITAL_CHAOS(
+        label = "DIGITAL",
+        displayNamePt = "Digital Chaos",
+        displayNameEn = "Digital Chaos",
+        descriptionPt = "Futuros plugins CLAP e outros sons digitais",
+        descriptionEn = "Future CLAP plug-ins and other digital sounds",
         style = CenasCategoryStyle(
-            accentColor = Color(0xFFCBD5E1),
-            fillColor = Color(0xFF475569),
+            accentColor = Color(0xFFA78BFA),
+            fillColor = Color(0xFF40315F),
             textColor = Color(0xFFFFFFFF),
-            chassisBg = Color(0xFF475569),
-            chassisGradientEnd = Color(0xFF334155)
+            chassisBg = Color(0xFF40315F),
+            chassisGradientEnd = Color(0xFF2C2144)
         ),
         controls = CenasCategoryControls(
-            hasPreGain = true,
-            hasToneStack = true,
-            hasNoiseGate = true,
-            hasMasterLevel = true
+            hasPreGain = false,
+            hasToneStack = false,
+            hasNoiseGate = false,
+            hasMasterLevel = false
         )
     ),
     DSP(
         label = "DSP",
         displayNamePt = "DSP / Efeitos",
+        displayNameEn = "DSP / FX",
         style = CenasCategoryStyle(
             accentColor = Color(0xFFA78BFA),
             fillColor = Color(0xFF5B3B8C),
@@ -218,7 +229,7 @@ enum class CenasCategory(
                     combined.contains("IR", ignoreCase = true) ||
                     combined.contains("4x12", ignoreCase = true) ||
                     combined.contains("v30", ignoreCase = true) -> CAB_IR
-                combined.contains("Rig", ignoreCase = true) -> RIG
+                combined.contains("Rig", ignoreCase = true) -> AMP
                 else -> HEAD
             }
         }

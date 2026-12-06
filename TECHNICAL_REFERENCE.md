@@ -12,8 +12,11 @@ Este documento registra contratos verificáveis do código. As implementações 
 | IDs dos nós DSP globais | Chorus 32, Delay 33, Reverb 34, Compressor 35, Whammy 36, Octaver 37 | `include/engine_types.h`, `RigModels.kt` |
 | Valores de telemetria entre JNI e Kotlin | 13 floats | `include/bridge.h`, `src/jni_bridge.cpp`, `NativeRigBridge.kt` |
 | Medidores de estágio incluídos no contrato visual JNI | 4 slots | `include/bridge.h` |
+| Amostras do monitor de onda por canal | 128 | `include/engine_types.h`, `RigEngine`, `NativeRigBridge.kt` |
 
 O namespace dos IDs e a capacidade da cadeia são conceitos distintos. Um identificador não deve ser reutilizado para outro efeito. A telemetria JNI é um contrato empacotado: qualquer alteração exige atualizar os dois lados e todos os offsets consumidos pelo Android.
+
+O monitor de onda usa uma API JNI separada da telemetria de 13 floats. O motor publica 128 amostras mono de entrada e saída, com decimação no callback de áudio; o ViewModel copia o snapshot para a UI. A implementação web coleta snapshots do Web Audio. Manter a leitura fora do caminho crítico de processamento e não alocar buffers no callback nativo.
 
 ## Android
 

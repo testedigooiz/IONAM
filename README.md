@@ -4,12 +4,13 @@ IONAM (CORDEX Audio Platform) é um processador de guitarra para Android e naveg
 
 ## Funcionalidades
 
-- **Início:** estado do motor, standby, modo ECO, entrada e saída de áudio, controles de mixer, fonte Test Riff e acesso rápido ao afinador e metrônomo.
-- **Cenas:** cadeia de módulos NAM/DSP, organização tátil dos cartões, cenas salvas e subcenas A/B/C, Tone Stack, gate, EQ e controles de bypass.
-- **Acervo:** importação e organização de modelos NAM, favoritos e seleção entre variantes de um mesmo grupo.
-- **Monitor:** telemetria de áudio, incluindo níveis, carga DSP, latência e xruns.
+- **Início:** estado do motor, controles PLAY/STANDBY, modo ECO, entrada e saída de áudio, mixer, fonte Test Riff, monitor de onda IN/OUT e acesso ao afinador e metrônomo.
+- **Cenas:** cadeia de módulos NAM/DSP, organização tátil dos cartões, cenas salvas e subcenas A/B/C, Tone Stack, gate, EQ e controles de bypass. As categorias são Pedal, Amp + Cab, Amp Head, Cabinet/IR e DSP; **Digital Chaos** identifica uma área futura para CLAP e outros sons digitais, ainda sem suporte de carregamento.
+- **Acervo:** importação e organização de modelos NAM, favoritos, categorias Pedal, Amp + Cab, Amp Head e Cabinet, e seleção entre variantes de um mesmo grupo.
+- **Monitor:** telemetria de áudio, incluindo níveis, carga DSP, latência e xruns; a tela Início também mostra as formas de onda da entrada e da saída processada.
 - **Efeitos:** Chorus, Delay, Reverb, Compressor, Whammy e Octaver, com parâmetros controlados por módulo.
-- **Web:** interface React/TypeScript com telas equivalentes, armazenamento no navegador e processamento por Web Audio.
+- **Afinador:** detecção YIN com filtragem e suavização para leitura estável, calibração de referência e transposição.
+- **Web:** interface React/TypeScript com telas equivalentes, armazenamento no navegador, processamento por Web Audio e monitor de forma de onda.
 
 O Android inicia em standby e solicita acesso ao microfone para processar áudio. O suporte de baixa latência depende do hardware e da versão do Android.
 

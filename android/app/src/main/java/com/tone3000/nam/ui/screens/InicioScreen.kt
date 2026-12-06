@@ -1,6 +1,7 @@
 package com.tone3000.nam.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,11 +48,11 @@ import androidx.compose.ui.window.DialogProperties
 import com.tone3000.nam.model.AppChannelMode
 import com.tone3000.nam.model.AppLanguage
 import com.tone3000.nam.model.AudioInputSourceMode
+import com.tone3000.nam.model.AudioWaveformSnapshot
 import com.tone3000.nam.model.InputRouteMode
 import com.tone3000.nam.model.OutputRouteMode
 import com.tone3000.nam.model.RigUiState
 import com.tone3000.nam.model.TelemetrySnapshot
-import com.tone3000.nam.ui.components.HardwareMeterBar
 import com.tone3000.nam.ui.components.MetronomeIcon
 import com.tone3000.nam.ui.components.OledReadoutBox
 import com.tone3000.nam.ui.components.RackFaceplateStyle
@@ -65,6 +68,7 @@ import java.util.Locale
 fun InicioScreen(
     uiState: RigUiState,
     telemetry: TelemetrySnapshot,
+    waveform: AudioWaveformSnapshot,
     onToggleEngine: () -> Unit,
     onCreateNewScene: () -> Unit,
     onOpenAcervo: () -> Unit,
@@ -177,10 +181,10 @@ fun InicioScreen(
 
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = if (uiState.engineRunning) Color(0xFF10B981) else Color(0xFF323E4B),
+                            color = if (uiState.engineRunning) Color.White else Color(0xFF323E4B),
                             border = BorderStroke(
                                 1.5.dp,
-                                if (uiState.engineRunning) Color(0xFF34D399) else Color(0xFF94A3B8)
+                                if (uiState.engineRunning) Color.White else Color(0xFF94A3B8)
                             ),
                             modifier = Modifier.tactileMechanicalPress { onToggleEngine() }
                         ) {
@@ -196,7 +200,7 @@ fun InicioScreen(
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
-                                    text = if (uiState.engineRunning) "LIVE" else "STANDBY",
+                                    text = if (uiState.engineRunning) "STANDBY" else "PLAY",
                                     color = if (uiState.engineRunning) Color(0xFF0B120E) else Color.White,
                                     fontSize = 9.5.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -242,71 +246,78 @@ fun InicioScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.weight(1f))
-
-                // Dual IN / OUT LED Meters driven strictly by real dBFS telemetry
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFF12171D),
+                    border = BorderStroke(1.dp, palette.rackBorder)
                 ) {
                     Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "IN",
+                                text = if (isEn) "SIGNAL WAVEFORM" else "MONITOR DE ONDA",
                                 color = palette.inkSecondary,
-                                fontSize = 8.5.sp,
+                                fontSize = 8.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(
-                                text = String.format(Locale.US, "%.0f dB", telemetry.guitarInDbfs),
-                                color = palette.inkPrimary,
-                                fontSize = 8.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("IN", color = Color(0xFF38BDF8), fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                                Text("OUT", color = Color(0xFF22FF9E), fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                                Text("±1.0 FS", color = palette.inkSecondary, fontSize = 8.sp, fontFamily = FontFamily.Monospace)
+                            }
                         }
-                        HardwareMeterBar(
-                            dbfs = telemetry.guitarInDbfs,
-                            height = 10.dp,
-                            segments = 16
-                        )
-                    }
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            val centerY = size.height / 2f
+                            for (line in 0..2) {
+                                val y = size.height * line / 2f
+                                drawLine(
+                                    color = Color(0xFF334155),
+                                    start = androidx.compose.ui.geometry.Offset(0f, y),
+                                    end = androidx.compose.ui.geometry.Offset(size.width, y),
+                                    strokeWidth = 1.dp.toPx()
+                                )
+                            }
 
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "OUT",
-                                color = palette.inkSecondary,
-                                fontSize = 8.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%.0f dB", telemetry.masterOutDbfs),
-                                color = palette.inkPrimary,
-                                fontSize = 8.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            fun waveformPath(samples: FloatArray): Path {
+                                val count = samples.size
+                                return Path().apply {
+                                    for (index in 0 until count) {
+                                        val sample = samples[index].takeIf { it.isFinite() } ?: 0f
+                                        val x = size.width * index / (count - 1).coerceAtLeast(1)
+                                        val y = centerY - sample.coerceIn(-1f, 1f) * centerY * 0.8f
+                                        if (index == 0) moveTo(x, y) else lineTo(x, y)
+                                    }
+                                }
+                            }
+
+                            if (uiState.engineRunning) {
+                                drawPath(
+                                    path = waveformPath(waveform.input),
+                                    color = Color(0xFF38BDF8),
+                                    style = Stroke(width = 1.5.dp.toPx())
+                                )
+                                drawPath(
+                                    path = waveformPath(waveform.output),
+                                    color = Color(0xFF22FF9E),
+                                    style = Stroke(width = 1.5.dp.toPx())
+                                )
+                            }
                         }
-                        HardwareMeterBar(
-                            dbfs = telemetry.masterOutDbfs,
-                            height = 10.dp,
-                            segments = 16
-                        )
                     }
                 }
             }
@@ -335,7 +346,7 @@ fun InicioScreen(
                         .weight(1f),
                     verticalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val inTarget = uiState.activeInputRouteTarget
                         val inAccent = when {
                             inTarget.isHighLatencyBt -> Color(0xFFF59E0B)
@@ -384,7 +395,7 @@ fun InicioScreen(
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val outTarget = uiState.activeOutputRouteTarget
                         val outAccent = when {
                             outTarget.isHighLatencyBt -> Color(0xFFF59E0B)
@@ -440,7 +451,7 @@ fun InicioScreen(
         RackModuleCard(
             style = RackFaceplateStyle.GRAPHITE,
             modifier = Modifier
-                .weight(0.2f)
+                .                weight(0.12f)
                 .fillMaxWidth(),
             verticalContentPadding = 5.dp
         ) {
@@ -466,22 +477,22 @@ fun InicioScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(12.dp),
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TunerIcon(
                             color = if (tunerSheetOpen) Color(0xFF0E1318) else palette.inkPrimary,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = strings.chromaticTuner,
                             color = if (tunerSheetOpen) Color(0xFF0E1318) else palette.inkPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
-                            modifier = Modifier.padding(start = 10.dp)
+                            modifier = Modifier.padding(start = 5.dp)
                         )
                     }
                 }
@@ -501,22 +512,22 @@ fun InicioScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(12.dp),
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         MetronomeIcon(
                             color = if (metronomeSheetOpen) Color(0xFF0E1318) else palette.inkPrimary,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = if (isEn) "METRONOME" else "METRÔNOMO",
                             color = if (metronomeSheetOpen) Color(0xFF0E1318) else palette.inkPrimary,
-                            fontSize = 13.sp,
+                            fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             maxLines = 1,
-                            modifier = Modifier.padding(start = 10.dp)
+                            modifier = Modifier.padding(start = 5.dp)
                         )
                     }
                 }

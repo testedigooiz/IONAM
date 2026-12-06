@@ -23,21 +23,71 @@ fun StompBoxIcon(modifier: Modifier = Modifier, tint: Color = Color(0xFF0A84FF))
         val h = size.height
         drawRoundRect(
             color = tint,
-            topLeft = Offset(0.14f * w, 0.06f * h),
-            size = Size(0.72f * w, 0.88f * h),
-            cornerRadius = CornerRadius(0.14f * w, 0.14f * w),
-            style = Stroke(width = 0.08f * w)
-        )
-        drawCircle(color = tint, radius = 0.055f * w, center = Offset(0.32f * w, 0.24f * h))
-        drawCircle(color = tint, radius = 0.055f * w, center = Offset(0.50f * w, 0.24f * h))
-        drawCircle(color = tint, radius = 0.055f * w, center = Offset(0.68f * w, 0.24f * h))
-        drawRect(
-            color = tint,
-            topLeft = Offset(0.30f * w, 0.54f * h),
-            size = Size(0.40f * w, 0.26f * h),
+            topLeft = Offset(0.20f * w, 0.04f * h),
+            size = Size(0.60f * w, 0.92f * h),
+            cornerRadius = CornerRadius(0.09f * w, 0.09f * w),
             style = Stroke(width = 0.07f * w)
         )
-        drawCircle(color = tint, radius = 0.03f * w, center = Offset(0.50f * w, 0.67f * h))
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(0.05f * w, 0.47f * h),
+            size = Size(0.15f * w, 0.10f * h),
+            cornerRadius = CornerRadius(0.05f * h, 0.05f * h),
+            style = Stroke(width = 0.05f * w)
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(0.80f * w, 0.47f * h),
+            size = Size(0.15f * w, 0.10f * h),
+            cornerRadius = CornerRadius(0.05f * h, 0.05f * h),
+            style = Stroke(width = 0.05f * w)
+        )
+        drawCircle(
+            color = tint,
+            radius = 0.025f * w,
+            center = Offset(0.08f * w, 0.52f * h),
+            style = Stroke(width = 0.035f * w)
+        )
+        drawCircle(
+            color = tint,
+            radius = 0.025f * w,
+            center = Offset(0.92f * w, 0.52f * h),
+            style = Stroke(width = 0.035f * w)
+        )
+        listOf(
+            Offset(0.35f * w, 0.23f * h),
+            Offset(0.65f * w, 0.23f * h),
+            Offset(0.50f * w, 0.40f * h)
+        ).forEach { center ->
+            drawCircle(
+                color = tint,
+                radius = 0.055f * w,
+                center = center,
+                style = Stroke(width = 0.045f * w)
+            )
+            drawLine(
+                color = tint,
+                start = Offset(center.x, center.y),
+                end = Offset(center.x + 0.02f * w, center.y - 0.03f * h),
+                strokeWidth = 0.04f * w,
+                cap = StrokeCap.Round
+            )
+        }
+        drawCircle(color = tint, radius = 0.03f * w, center = Offset(0.30f * w, 0.69f * h))
+        drawCircle(color = tint, radius = 0.03f * w, center = Offset(0.30f * w, 0.77f * h))
+        val switchCenter = Offset(0.50f * w, 0.75f * h)
+        drawCircle(
+            color = tint,
+            radius = 0.075f * w,
+            center = switchCenter,
+            style = Stroke(width = 0.06f * w)
+        )
+        drawCircle(
+            color = tint,
+            radius = 0.04f * w,
+            center = switchCenter,
+            style = Stroke(width = 0.04f * w)
+        )
     }
 }
 
@@ -342,7 +392,7 @@ fun CategoryVectorIcon(
             tint = tint,
             speakerLayout = cabSpeakerLayout
         )
-        CenasCategory.RIG -> RigStackIcon(modifier = modifier, tint = tint)
+        CenasCategory.DIGITAL_CHAOS -> DspSlidersIcon(modifier = modifier, tint = tint)
         CenasCategory.DSP -> when (dspKind) {
             DspEffectKind.WHAMMY -> WhammyIcon(modifier = modifier, tint = tint)
             DspEffectKind.OCTAVER -> OctaverIcon(modifier = modifier, tint = tint)

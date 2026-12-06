@@ -3,7 +3,7 @@
 - **Data:** 2026-12-05
 - **Versão Android configurada:** `1.0.0` (`versionCode 1`)
 - **Repositório:** `testedigooiz/IONAM`
-**Escopo:** versão de código destinada a `develop` e `main`; o pipeline atual produz APKs de depuração.
+**Escopo:** estado de desenvolvimento em `main`; o pipeline atual produz APKs de depuração.
 
 Este documento substitui os handoffs CORDEX anteriores. O código é a fonte de verdade para valores e comportamento; consulte [TECHNICAL_REFERENCE.md](TECHNICAL_REFERENCE.md) para contratos que devem coincidir entre Kotlin, JNI e C++.
 
@@ -13,13 +13,14 @@ IONAM é um processador de guitarra com aplicação Android nativa e uma versão
 
 ## Funcionalidades desta versão
 
-- **Início e áudio:** entrada/saída selecionáveis, controles independentes de mixer IN/OUT, fonte Test Riff para teste do caminho de áudio, standby seguro, modo ECO e acesso ao afinador e metrônomo.
-- **Cenas:** cenas salvas, criação/renomeação/exclusão e subcenas A/B/C; cadeia visual com módulos e botão de inserção reposicionáveis por toque; seleção explícita de módulo e inspetor fechável.
+- **Início e áudio:** entrada/saída selecionáveis, controles independentes de mixer IN/OUT, fonte Test Riff, monitor de forma de onda IN/OUT, botão PLAY/STANDBY, modo ECO e acesso ao afinador e metrônomo.
+- **Cenas:** cenas salvas, criação/renomeação/exclusão e subcenas A/B/C; cadeia visual com módulos e botão de inserção reposicionáveis por toque; seleção explícita de módulo e inspetor fechável. As categorias são Pedal, Amp + Cab, Amp Head, Cabinet/IR, DSP e Digital Chaos.
 - **Módulos:** carregamento de modelos NAM e efeitos DSP; cartões de pedais, amplificadores e gabinetes com ícones; cartão DSP com slot, categoria e nome do efeito; bypass independente.
 - **Controles de áudio:** Tone Stack por módulo, EQ e gate; parâmetros DSP para Chorus, Delay, Reverb, Compressor, Whammy e Octaver; telemetria de níveis, carga DSP, latência e xruns.
 - **Acervo:** importação de arquivos `.nam` e arquivos compactados suportados, agrupamento de variantes, busca, categorias e favoritos.
-- **Ferramentas:** afinador cromático com controles de calibração e monitoramento; metrônomo com BPM, compasso, tap tempo e iniciar/parar.
-- **Web:** telas Início, Cenas, Acervo e Monitor, armazenamento local, gerenciamento de cenas e processamento de áudio no navegador.
+- **Ferramentas:** afinador cromático com calibração, transposição e detecção YIN otimizada; metrônomo com BPM, compasso, tap tempo e iniciar/parar.
+- **Web:** telas Início, Cenas, Acervo e Monitor, armazenamento local, gerenciamento de cenas, processamento de áudio no navegador e monitor de forma de onda.
+- **Digital Chaos:** card informativo para futuros plugins CLAP e outros sons digitais. Não representa uma categoria NAM duplicada e ainda não carrega plugins.
 - **Recursos Beta:** o registro de funcionalidades separa itens estáveis, Beta Lab e ferramentas internas; a disponibilidade continua sujeita aos gates existentes no código.
 
 ## Trabalho consolidado nesta versão
@@ -33,7 +34,11 @@ IONAM é um processador de guitarra com aplicação Android nativa e uma versão
 7. **Persistência e biblioteca:** cenas, subcenas, parâmetros, acervo e preferências tratados pelas camadas de dados existentes no Android e na web.
 8. **Web e integração:** ajustes de UI e cadeia mantêm o preview web alinhado ao fluxo de cenas e às funcionalidades compartilhadas.
 9. **Test Riff:** fonte sintética de áudio conectada ao host nativo para testar o processamento sem depender de um sinal de instrumento.
-10. **Distribuição e documentação:** build de teste com avisos de terceiros; README e referências técnicas atualizados para refletir o código existente.
+10. **Monitor de onda:** snapshot de 128 amostras de entrada e saída processada, publicado pelo motor nativo com decimação e transportado por uma API JNI separada da telemetria existente; implementação equivalente de leitura no Web Audio.
+11. **Afinador e controles:** janelas YIN reduzidas por decimação, filtragem de sinal e suavização; no Android, o knob mantém o valor acumulado durante o arraste e apresenta o número sobreposto enquanto o usuário ajusta.
+12. **Taxonomia de equipamentos:** rótulos localizados para Pedal, Amp + Cab, Amp Head e Cabinet; a categoria duplicada Rig Completo foi removida dos seletores. IDs internos de NAM foram preservados para compatibilidade.
+13. **Digital Chaos:** placeholder localizado com aviso de recurso futuro para CLAP e sons digitais; não atribui modelos Amp + Cab nem oferece carregamento não suportado.
+14. **Distribuição e documentação:** build de teste com avisos de terceiros; README, handoff e referência técnica sincronizados com o código.
 
 ## Mapa do código
 
@@ -95,16 +100,16 @@ IONAM é um processador de guitarra com aplicação Android nativa e uma versão
 
 ### Validação local em 2026-12-05
 
-- `:app:packageDebugDistribution`: passou; gerou o APK e o ZIP de distribuição.
-- `npm run lint`: passou.
-- `npm test`: 11 testes passaram.
-- `npm run build`: passou; Vite reportou somente o aviso não bloqueante de chunk JavaScript acima de 500 kB.
+- `:app:assembleDebug`: passou; gerou `android/app/build/outputs/apk/debug/app-debug.apk`.
+- `npm test`: 13 testes passaram, incluindo casos de afinação com baixo/agudo, offset DC e harmônicos fortes.
+- `npm run build`: passou; Vite reportou o aviso não bloqueante de chunk JavaScript acima de 500 kB.
 - `git diff --check`: passou.
-- Instalação e conferência visual em aparelho não foram executadas nesta etapa.
+- APK instalado no aparelho conectado (`com.tone3000.nam`, versão `1.0.0`, `versionCode 1`).
+- O type-check via `npm run lint` não foi repetido nesta rodada; o resultado anteriormente registrado antecede as últimas alterações.
 
 ## Pendências para quem continuar
 
-- Validar o pacote Android gerado e o artefato CI após sincronizar `develop` e `main`.
-- Fazer validação visual no aparelho para alterações de layout; o build isolado comprova compilação, não fidelidade visual.
+- Fazer validação visual no aparelho para alterações de layout; a instalação foi confirmada, mas esta etapa não registrou inspeção visual das telas.
+- Confirmar que o artefato de CI contém a mesma revisão publicada na branch.
 - Não aumentar ou reordenar a estrutura JNI de telemetria sem atualizar Kotlin, C++ e os testes/conversores correspondentes.
 - Antes de uma distribuição de produção, definir chave de assinatura segura, versão/código Android, processo de release e validação em dispositivos reais.

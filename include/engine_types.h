@@ -14,6 +14,7 @@ namespace tone3000 {
 constexpr int MAX_SLOTS = 32;
 constexpr int MAX_CHAIN_NODES = 40;
 constexpr int NODE_ID_COUNT = 38;
+constexpr int32_t SCOPE_SAMPLE_COUNT = 128;
 
 constexpr int NODE_SLOT_0 = 0;
 constexpr int NODE_SLOT_1 = 1;

@@ -70,9 +70,11 @@ public:
 
     const EngineTelemetry& telemetry() const noexcept { return telemetry_; }
     EngineTelemetry& mutableTelemetry() noexcept { return telemetry_; }
+    void readScopeSamples(float* input, float* output, int32_t count) const noexcept;
 
 private:
     void processSingleSlot(int32_t slotIndex, float* buffer, int32_t numFrames) noexcept;
+    void recordScopeSamples(const float* input, const float* output, int32_t numFrames) noexcept;
 
     float sampleRate_{48000.0f};
     int32_t maxBlockSize_{1024};
@@ -113,8 +115,11 @@ private:
     std::vector<float> workBuffer_;
     std::vector<float> dryBypassBuffer_;
     std::vector<float> namOutBuffer_;
-    std::vector<float> tunerRingBuffer_;
-    std::atomic<uint32_t> tunerWritePos_{0};
+    std::array<std::atomic<float>, SCOPE_SAMPLE_COUNT> scopeInput_{};
+    std::array<std::atomic<float>, SCOPE_SAMPLE_COUNT> scopeOutput_{};
+    std::atomic<uint32_t> scopePublishedWritePos_{0};
+    uint32_t scopeWritePos_{0};
+    uint32_t scopeDecimationCounter_{0};
     EngineTelemetry telemetry_;
 };
 
